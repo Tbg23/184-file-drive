@@ -624,3 +624,21 @@ body.att-mode #admin-btn{display:none!important;}
 @media (max-width:760px) and (prefers-color-scheme:dark){
   .m-tabs{box-shadow:0 -6px 24px rgba(0,0,0,.4);}
 }
+
+/* ---------------- Тогло Инээ Сур: ангийн сонголт ---------------- */
+.tis-bar{margin:0 0 14px;}
+.tis-lead{color:var(--text-dim);font-size:14px;margin:0 0 12px;line-height:1.5;}
+.tis-grades{display:flex;flex-wrap:wrap;gap:8px;}
+.tis-grade{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1.5px solid var(--border);
+  background:var(--surface);color:var(--text);text-decoration:none;font-weight:700;font-size:14px;}
+.tis-grade:hover{border-color:var(--accent);}
+.tis-grade.on{background:var(--accent);border-color:var(--accent);color:#fff;}
+.tis-big .tis-grades{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;}
+.tis-big .tis-grade{flex-direction:column;align-items:flex-start;gap:4px;border-radius:14px;padding:18px 16px;box-shadow:var(--shadow);}
+.tis-big .tis-grade b{font-family:'Manrope',system-ui,sans-serif;font-size:20px;font-weight:800;color:var(--accent-strong);}
+.tis-big .tis-grade span{font-size:12.5px;color:var(--text-dim);font-weight:600;}
+@media (max-width:760px){
+  .tis-grades{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch;}
+  .tis-grade{flex:none;}
+  .tis-big .tis-grades{grid-template-columns:repeat(2,1fr);overflow:visible;}
+}

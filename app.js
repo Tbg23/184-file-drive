@@ -156,6 +156,44 @@ function breadcrumbChain(id){
 }
 function topFolders(){ return childFolders("root"); }
 
+/* ---------------- Тогло Инээ Сур: 6–12-р ангийн 7 хоног бүрийн заавар ----------------
+   Энгийн фолдерын бүтэц ашиглана: «tis-root» (parent_id = null тул Нүүр, хажуугийн
+   фолдерын жагсаалтад харагдахгүй) → «tis-6» … «tis-12» анги → админ 7 хоног бүрийн
+   фолдер үүсгэж файл оруулна. Багш нар зөвхөн нээж үзнэ. */
+const TIS_ROOT = "tis-root";
+const TIS_GRADES = [6, 7, 8, 9, 10, 11, 12];
+let tisProvisioning = false;
+function isTisRoute(){ return location.hash === "#tis"; }
+function tisChainOf(id){ const c = breadcrumbChain(id); return c.length && c[0].id === TIS_ROOT ? c : null; }
+// Админ анх орход фолдерууд байхгүй бол автоматаар үүсгэнэ.
+async function ensureTisFolders(){
+  if(!session || tisProvisioning) return;
+  const missing = [];
+  if(!folderById(TIS_ROOT)) missing.push({ id: TIS_ROOT, name: "Тогло Инээ Сур", parent_id: null, position: 0 });
+  TIS_GRADES.forEach((g, i)=>{ if(!folderById("tis-" + g)) missing.push({ id: "tis-" + g, name: g + "-р анги", parent_id: TIS_ROOT, position: i }); });
+  if(!missing.length) return;
+  tisProvisioning = true;
+  const root = missing.filter(f=>f.id === TIS_ROOT), rest = missing.filter(f=>f.id !== TIS_ROOT);
+  let err = null;
+  if(root.length) ({ error: err } = await supabase.from("folders").insert(root));
+  if(!err && rest.length) ({ error: err } = await supabase.from("folders").insert(rest));
+  tisProvisioning = false;
+  if(err){ showToast("«Тогло Инээ Сур» фолдер үүсгэхэд алдаа: " + err.message, true); return; }
+  await loadData();
+}
+function renderTisBar(chain){
+  const bar = document.getElementById("tis-bar");
+  if(!chain){ bar.hidden = true; bar.innerHTML = ""; return; }
+  const grades = childFolders(TIS_ROOT);
+  const atRoot = chain.length === 1, cur = chain[1] && chain[1].id;
+  const count = (id)=>{ let n = filesIn(id).length; childFolders(id).forEach(c=>{ n += count(c.id); }); return n; };
+  bar.hidden = false;
+  bar.className = atRoot ? "tis-bar tis-big" : "tis-bar";
+  bar.innerHTML = (atRoot ? `<p class="tis-lead">Ангиа сонгоно уу. Анги бүрт 7 хоног бүрийн заавар, файлууд байрлана.${session ? " <b>Админ:</b> ангиа сонгоод «Шинэ фолдер»-оор 7 хоногийн фолдер үүсгэж, файлаа оруулна." : ""}</p>` : "") +
+    `<div class="tis-grades">${grades.map(g=>{ const n = count(g.id);
+      return `<a href="#f=${encodeURIComponent(g.id)}" class="tis-grade${g.id === cur ? " on" : ""}"><b>${escapeHtml(g.name)}</b>${atRoot ? `<span>${n ? n + " файл" : "Файл алга"}</span>` : ""}</a>`; }).join("")}</div>`;
+}
+
 /* ---------------- boot ---------------- */
 async function boot(){
   const { data: { session: s } } = await supabase.auth.getSession();
@@ -386,6 +424,7 @@ function render(){
   const calRoute = isCalendarRoute();
   const registryRoute = isRegistryRoute();
   if(isAttMode() && !isLateRoute() && !isMoodRoute()){ location.hash = "#late"; return; }
+  if(isTisRoute()){ location.replace("#f=" + TIS_ROOT); return; }
   if(!session && !isAttMode() && (isLateRoute() || isMoodRoute())){ location.hash = "#f=root"; return; }
   const lateRoute = isLateRoute();
   const moodRoute = isMoodRoute();
@@ -443,10 +482,22 @@ function render(){
   else { viewerEl.classList.remove("show"); }
 
   const folderId = currentFolderId();
+  if(folderId === TIS_ROOT && !folderById(TIS_ROOT)){
+    // Фолдер хараахан үүсээгүй (админ анх орох хүртэл)
+    document.querySelectorAll(".side-link").forEach(a=>a.classList.toggle("active", a.dataset.nav==="tis"));
+    document.getElementById("crumbs").innerHTML = "<span>Тогло Инээ Сур</span>";
+    document.getElementById("admin-actions").hidden = true;
+    renderTisBar(null);
+    document.getElementById("listing").innerHTML = `<div class="empty"><div>${session ? "Фолдеруудыг бэлдэж байна…" : "Одоогоор заавар оруулаагүй байна."}</div></div>`;
+    if(session) ensureTisFolders();
+    return;
+  }
   const folder = folderById(folderId) || folderById("root");
   if(!folder) return;
 
-  document.querySelectorAll(".side-link").forEach(a=>a.classList.toggle("active", a.dataset.nav===folder.id));
+  const tisChain = tisChainOf(folder.id);
+  document.querySelectorAll(".side-link").forEach(a=>a.classList.toggle("active", a.dataset.nav===(tisChain ? "tis" : folder.id)));
+  renderTisBar(tisChain);
 
   const chain = breadcrumbChain(folder.id);
   document.getElementById("crumbs").innerHTML = chain.map((f,i)=>{
@@ -467,6 +518,7 @@ function render(){
   const isAdmin = !!session;
   document.getElementById("admin-actions").hidden = !isAdmin;
 
+  if(tisChain && tisChain.length === 1 && !q){ subFolders = []; if(!subFiles.length){ listing.innerHTML = ""; return; } }
   if(subFolders.length===0 && subFiles.length===0){
     listing.innerHTML = `<div class="empty">
       <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>

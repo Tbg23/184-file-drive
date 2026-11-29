@@ -5,6 +5,7 @@
     ["root", "#f=root", "🏠", "Нүүр"],
     ["qr", "#qr", "🔳", "Журам"],
     ["calendar", "#calendar", "📅", "Хуанли"],
+    ["tis", "#tis", "🎲", "ТИС"],
     ["late", "#late", "⏰", "Хоцролт"],
     ["mood", "#mood", "💬", "Check-in"],
     ["registry", "#registry", "📋", "Бүртгэл"],
@@ -46,6 +47,8 @@
     return a && !a.hidden && getComputedStyle(a).display !== "none";
   }
   function current() {
+    const act = document.querySelector("aside .side-link.active");
+    if (act && TABS.some((t) => t[0] === act.dataset.nav)) return act.dataset.nav;
     const h = location.hash || "#f=root";
     if (h.startsWith("#f=")) return "root";
     return h.slice(1).split(/[?&=]/)[0];
