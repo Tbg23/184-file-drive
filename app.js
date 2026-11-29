@@ -21,7 +21,9 @@ let session = null;
 // Granular admin permissions (email-keyed, see admin_permissions table). No
 // row for the current admin's email = unrestricted (full access, backward
 // compatible with the original single-admin design).
-let perms = { viewStats:false, manageQrOrder:false, manageFiles:false, manageRegistry:false, unrestricted:false };
+let perms = { viewStats:false, manageQrOrder:false, manageFiles:false, manageRegistry:false, unrestricted:false, onlyTis:false };
+// Бүтэн админ: нэвтэрсэн бөгөөд «зөвхөн Тогло Инээ Сур» засварлагч биш.
+function fullAdmin(){ return !!session && !perms.onlyTis; }
 let allPermRows = [];
 let currentPermEmail = null;
 
@@ -167,7 +169,7 @@ function isTisRoute(){ return location.hash === "#tis"; }
 function tisChainOf(id){ const c = breadcrumbChain(id); return c.length && c[0].id === TIS_ROOT ? c : null; }
 // Админ анх орход фолдерууд байхгүй бол автоматаар үүсгэнэ.
 async function ensureTisFolders(){
-  if(!session || tisProvisioning) return;
+  if(!fullAdmin() || tisProvisioning) return;
   const missing = [];
   if(!folderById(TIS_ROOT)) missing.push({ id: TIS_ROOT, name: "Тогло Инээ Сур", parent_id: null, position: 0 });
   TIS_GRADES.forEach((g, i)=>{ if(!folderById("tis-" + g)) missing.push({ id: "tis-" + g, name: g + "-р анги", parent_id: TIS_ROOT, position: i }); });
@@ -335,8 +337,9 @@ function showApp(){
 function applyModeUI(){
   const att = isAttMode();
   document.body.classList.toggle("att-mode", att);
-  document.getElementById("late-nav-link").hidden = !(session || att);
-  document.getElementById("mood-nav-link").hidden = !(session || att);
+  document.getElementById("late-nav-link").hidden = !(fullAdmin() || att);
+  document.getElementById("mood-nav-link").hidden = !(fullAdmin() || att);
+  document.getElementById("registry-nav-link").hidden = !fullAdmin();
 }
 function updateAdminUI(){
   applyModeUI();
@@ -345,7 +348,7 @@ function updateAdminUI(){
   document.getElementById("mood-view").dataset.shown = "";
   const statusEl = document.getElementById("admin-status");
   const btn = document.getElementById("admin-btn");
-  document.getElementById("registry-nav-link").hidden = !session;
+  document.getElementById("registry-nav-link").hidden = !fullAdmin();
   document.getElementById("teacher-logout-btn").hidden = !!session;
   if(session){
     statusEl.textContent = "Админ: " + session.user.email;
@@ -358,7 +361,7 @@ function updateAdminUI(){
     btn.textContent = "Админ нэвтрэх";
     gateCode = null;
     checkins = [];
-    perms = { viewStats:false, manageQrOrder:false, manageFiles:false, manageRegistry:false, unrestricted:false };
+    perms = { viewStats:false, manageQrOrder:false, manageFiles:false, manageRegistry:false, unrestricted:false, onlyTis:false };
   }
   render();
 }
@@ -368,7 +371,7 @@ async function loadPermissions(){
   const { data, error } = await supabase.from("admin_permissions").select("*").eq("email", session.user.email).maybeSingle();
   if(error){ showToast("Эрх ачаалахад алдаа: " + error.message, true); return; }
   if(!data){
-    perms = { viewStats:true, manageQrOrder:true, manageFiles:true, manageRegistry:true, unrestricted:true };
+    perms = { viewStats:true, manageQrOrder:true, manageFiles:true, manageRegistry:true, unrestricted:true, onlyTis:false };
   } else {
     perms = {
       viewStats: !!data.can_view_stats,
@@ -376,9 +379,15 @@ async function loadPermissions(){
       manageFiles: !!data.can_manage_files,
       manageRegistry: !!data.can_manage_registry,
       unrestricted: false,
+      onlyTis: !!data.only_tis,
     };
+    if(perms.onlyTis){ perms.viewStats = perms.manageQrOrder = perms.manageRegistry = false; }
   }
   if(perms.unrestricted) loadAllPermRows();
+  applyModeUI();
+  document.getElementById("admin-status").textContent = (perms.onlyTis ? "Тогло Инээ Сур засварлагч: " : "Админ: ") + session.user.email;
+  // Засварлагч өөр хэсэгт байвал шууд өөрийн хэсэг рүү оруулна.
+  if(perms.onlyTis && !isTisRoute() && !tisChainOf(currentFolderId())) location.hash = "#tis";
   render();
 }
 async function adminLogin(){
@@ -425,7 +434,8 @@ function render(){
   const registryRoute = isRegistryRoute();
   if(isAttMode() && !isLateRoute() && !isMoodRoute()){ location.hash = "#late"; return; }
   if(isTisRoute()){ location.replace("#f=" + TIS_ROOT); return; }
-  if(!session && !isAttMode() && (isLateRoute() || isMoodRoute())){ location.hash = "#f=root"; return; }
+  if(!fullAdmin() && !isAttMode() && (isLateRoute() || isMoodRoute())){ location.hash = "#f=root"; return; }
+  if(session && perms.onlyTis && isRegistryRoute()){ location.hash = "#tis"; return; }
   const lateRoute = isLateRoute();
   const moodRoute = isMoodRoute();
   document.getElementById("folder-view").hidden = qrRoute || calRoute || registryRoute || lateRoute || moodRoute;
@@ -488,8 +498,8 @@ function render(){
     document.getElementById("crumbs").innerHTML = "<span>Тогло Инээ Сур</span>";
     document.getElementById("admin-actions").hidden = true;
     renderTisBar(null);
-    document.getElementById("listing").innerHTML = `<div class="empty"><div>${session ? "Фолдеруудыг бэлдэж байна…" : "Одоогоор заавар оруулаагүй байна."}</div></div>`;
-    if(session) ensureTisFolders();
+    document.getElementById("listing").innerHTML = `<div class="empty"><div>${fullAdmin() ? "Фолдеруудыг бэлдэж байна…" : "Одоогоор заавар оруулаагүй байна."}</div></div>`;
+    if(fullAdmin()) ensureTisFolders();
     return;
   }
   const folder = folderById(folderId) || folderById("root");
@@ -515,7 +525,8 @@ function render(){
   }
 
   const listing = document.getElementById("listing");
-  const isAdmin = !!session;
+  // «Тогло Инээ Сур» засварлагч зөвхөн тэр хэсэг дотор засна.
+  const isAdmin = !!session && (!perms.onlyTis || !!tisChain);
   document.getElementById("admin-actions").hidden = !isAdmin;
 
   if(tisChain && tisChain.length === 1 && !q){ subFolders = []; if(!subFiles.length){ listing.innerHTML = ""; return; } }
@@ -540,8 +551,8 @@ function render(){
       <td>
         ${isAdmin ? `<div class="row-actions">
           ${perms.manageFiles ? `<button class="icon-btn" title="Зөөх" data-move-folder="${f.id}">📁</button>` : ``}
-          <button class="icon-btn" title="Нэр солих" data-rename-folder="${f.id}">✎</button>
-          <button class="icon-btn danger" title="Устгах" data-delete-folder="${f.id}">✕</button>
+          ${f.id.startsWith("tis-") ? "" : `<button class="icon-btn" title="Нэр солих" data-rename-folder="${f.id}">✎</button>
+          <button class="icon-btn danger" title="Устгах" data-delete-folder="${f.id}">✕</button>`}
         </div>` : ``}
       </td>
     </tr>`;
@@ -710,7 +721,7 @@ function startQrCountdown(){
 }
 
 function renderQrSchedule(){
-  const isAdmin = !!session;
+  const isAdmin = fullAdmin();
   const wrap = document.getElementById("qr-schedule");
   document.getElementById("qr-schedule-edit-btn").hidden = !isAdmin;
   const hasContent = qrSchedule && (qrSchedule.title || qrSchedule.target_at);
@@ -773,7 +784,7 @@ function buildQrCardHtml(item, isAdmin){
 // single flat grid instead, which is also the only mode drag-reordering is
 // offered in — reordering across section boundaries wouldn't mean much.
 function renderQrGrid(){
-  const isAdmin = !!session;
+  const isAdmin = fullAdmin();
   document.getElementById("qr-admin-actions").hidden = !isAdmin;
   renderQrCategoryTabs();
   const grid = document.getElementById("qr-grid");
@@ -984,7 +995,7 @@ function renderCalendar(){
     document.getElementById("cal-months-grid").innerHTML = `<div class="empty">Ачааллаж байна…</div>`;
     return;
   }
-  const isAdmin = !!session;
+  const isAdmin = fullAdmin();
   document.getElementById("cal-year-big").textContent = `${calState.startYear}–${calState.startYear+1}`;
   document.getElementById("cal-year-row").hidden = !isAdmin;
   document.getElementById("cal-year-input").value = calState.startYear;
@@ -1157,7 +1168,7 @@ function openCalMonthZoom(month, year, mascotIdx){
   renderCalZoomTabs(month, year);
   const body = document.getElementById("cal-zoom-body");
   body.innerHTML = '';
-  body.appendChild(buildCalMonthCard(month, year, mascotIdx, !!session, true));
+  body.appendChild(buildCalMonthCard(month, year, mascotIdx, fullAdmin(), true));
   openModal("modal-cal-month-zoom");
 }
 
@@ -1669,7 +1680,7 @@ function renderPermList(){
   if(allPermRows.length===0){ el.innerHTML = `<p class="hint">Хязгаарлагдсан админ алга байна.</p>`; return; }
   el.innerHTML = allPermRows.map(r=>`
     <div class="teacher-row">
-      <span class="teacher-name">${escapeHtml(r.email)}</span>
+      <span class="teacher-name">${escapeHtml(r.email)}${r.only_tis ? ` <span class="hint">· зөвхөн Тогло Инээ Сур</span>` : ""}</span>
       <button class="icon-btn" title="Засах" data-perm-edit="${escapeHtml(r.email)}">✎</button>
     </div>`).join("");
   el.querySelectorAll("[data-perm-edit]").forEach(b=>
@@ -1688,6 +1699,7 @@ async function loadPermForEmail(){
   document.getElementById("perm-qr-order").checked = data ? !!data.can_manage_qr_order : false;
   document.getElementById("perm-manage-files").checked = data ? !!data.can_manage_files : false;
   document.getElementById("perm-manage-registry").checked = data ? !!data.can_manage_registry : false;
+  document.getElementById("perm-only-tis").checked = data ? !!data.only_tis : false;
   document.getElementById("perm-switches").hidden = false;
 }
 async function savePermForEmail(){
@@ -1698,6 +1710,7 @@ async function savePermForEmail(){
     can_manage_qr_order: document.getElementById("perm-qr-order").checked,
     can_manage_files: document.getElementById("perm-manage-files").checked,
     can_manage_registry: document.getElementById("perm-manage-registry").checked,
+    only_tis: document.getElementById("perm-only-tis").checked,
     updated_at: new Date().toISOString(),
   });
   if(error){ showToast("Хадгалахад алдаа: " + error.message, true); return; }
@@ -1746,7 +1759,8 @@ async function doUpload(){
     status.textContent = `(${i+1}/${selected.length}) ${f.name} хуулж байна…`;
     const id = uid();
     const ext = extOf(f.name);
-    const path = `${id}.${ext || "bin"}`;
+    // «Тогло Инээ Сур»-ын файлууд tis/ хавтаст хадгалагдана (засварлагчийн эрх үүгээр шалгагдана).
+    const path = `${tisChainOf(folderId) ? "tis/" : ""}${id}.${ext || "bin"}`;
     const mime = f.type || mimeFor(ext);
     const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, f, { contentType: mime, upsert: false });
     if(upErr){
@@ -2140,10 +2154,10 @@ function wireStaticEvents(){
   document.getElementById("cal-image-btn").addEventListener("click", exportCalImage);
   document.getElementById("cal-print-btn").addEventListener("click", ()=> window.print());
   document.getElementById("cal-mode-months").addEventListener("click", ()=>{
-    calViewMode = "months"; renderCalMonths(!!session);
+    calViewMode = "months"; renderCalMonths(fullAdmin());
   });
   document.getElementById("cal-mode-quarters").addEventListener("click", ()=>{
-    calViewMode = "quarters"; renderCalMonths(!!session);
+    calViewMode = "quarters"; renderCalMonths(fullAdmin());
   });
   document.getElementById("cal-zoom-png-btn").addEventListener("click", exportCalMonthImage);
 
