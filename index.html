@@ -406,7 +406,13 @@
 <div class="viewer-overlay" id="viewer">
   <div class="viewer-top">
     <div class="viewer-title"><span id="viewer-badge"></span><span id="viewer-name"></span></div>
-    <div style="display:flex;gap:8px;">
+    <div class="viewer-acts">
+      <a class="btn-ghost" id="viewer-dl-btn" hidden>⬇ Татах</a>
+      <button class="btn-ghost" id="viewer-move-btn" hidden>📁 Зөөх</button>
+      <button class="btn-ghost" id="viewer-rename-btn" hidden>✎ Нэр солих</button>
+      <button class="btn-ghost" id="viewer-replace-btn" hidden title="Засварласан файлаа оруулж, энэ файлыг солино">🔄 Засварласнаар солих</button>
+      <button class="btn-ghost viewer-del" id="viewer-del-btn" hidden>✕ Устгах</button>
+      <input type="file" id="viewer-replace-input" hidden />
       <button class="btn-ghost" id="viewer-qr-btn" hidden>🔳 QR үүсгэх</button>
       <button class="btn-ghost" id="viewer-close-btn">✕ Хаах</button>
     </div>

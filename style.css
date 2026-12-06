@@ -120,7 +120,7 @@ tr:hover .row-actions{opacity:1;}
   border-radius:20px;font-weight:700;margin-left:8px;text-transform:uppercase;letter-spacing:.3px;}
 
 .overlay{position:fixed;inset:0;background:rgba(20,23,18,.5);display:none;align-items:center;justify-content:center;
-  padding:24px;z-index:50;}
+  padding:24px;z-index:70;}
 .overlay.show{display:flex;}
 .modal{background:var(--surface);border-radius:16px;box-shadow:var(--shadow);max-width:520px;width:100%;
   padding:26px;max-height:88vh;overflow:auto;}
@@ -138,6 +138,11 @@ tr:hover .row-actions{opacity:1;}
 .viewer-top{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid var(--border);
   background:var(--surface);gap:12px;flex-wrap:wrap;}
 .viewer-title{display:flex;align-items:center;gap:12px;font-weight:700;font-size:15px;min-width:0;}
+.viewer-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
+.viewer-acts .btn-ghost{text-decoration:none;}
+.viewer-del{color:var(--danger);}
+.viewer-del:hover{background:var(--danger-soft);}
+@media (max-width:720px){.viewer-top{flex-wrap:wrap;gap:10px;}.viewer-acts{justify-content:flex-start;}.viewer-acts .btn-ghost{padding:7px 10px;font-size:13px;}}
 .viewer-title span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .viewer-body{flex:1;overflow:auto;padding:26px;display:flex;justify-content:center;}
 .doc-sheet{background:var(--surface);border:1px solid var(--border);border-radius:10px;max-width:760px;width:100%;

@@ -24,6 +24,9 @@ let session = null;
 let perms = { viewStats:false, manageQrOrder:false, manageFiles:false, manageRegistry:false, unrestricted:false, onlyTis:false };
 // Бүтэн админ: нэвтэрсэн бөгөөд «зөвхөн Тогло Инээ Сур» засварлагч биш.
 function fullAdmin(){ return !!session && !perms.onlyTis; }
+// Файлыг засах (нэр солих, солих, устгах) эрхтэй эсэх: бүтэн админ эсвэл «Тогло Инээ Сур» доторх файл.
+function canEditFile(f){ return !!session && !!f && (fullAdmin() || !!tisChainOf(f.folder_id)); }
+function canMoveFile(f){ return canEditFile(f) && (perms.manageFiles || !!tisChainOf(f.folder_id)); }
 let allPermRows = [];
 let currentPermEmail = null;
 
@@ -570,7 +573,7 @@ function render(){
       <td class="dim mono">${fmtSize(f.size)}</td>
       <td>
         ${isAdmin ? `<div class="row-actions">
-          ${perms.manageFiles ? `<button class="icon-btn" title="Зөөх" data-move="${f.id}">📁</button>` : ``}
+          ${perms.manageFiles || tisChain ? `<button class="icon-btn" title="Зөөх" data-move="${f.id}">📁</button>` : ``}
           <button class="icon-btn" title="Нэр солих" data-rename="${f.id}">✎</button>
           <button class="icon-btn danger" title="Устгах" data-delete="${f.id}">✕</button>
         </div>` : ``}
@@ -645,13 +648,13 @@ let moveTarget = null; // { type: "file" | "folder", id }
 // excludeSubtreeRootId: when moving a FOLDER, its own subtree can't be a
 // valid destination (would orphan/cycle it), so it and all its descendants
 // are left out of the list entirely.
-function folderOptionList(excludeSubtreeRootId){
+function folderOptionList(excludeSubtreeRootId, baseId = "root"){
   const excluded = new Set();
   if(excludeSubtreeRootId){
     const collect = (id)=>{ excluded.add(id); childFolders(id).forEach(f=>collect(f.id)); };
     collect(excludeSubtreeRootId);
   }
-  const opts = excluded.has("root") ? [] : [{ id: "root", label: "🏠 Нүүр" }];
+  const opts = baseId !== "root" || excluded.has("root") ? [] : [{ id: "root", label: "🏠 Нүүр" }];
   const walk = (parentId, depth)=>{
     childFolders(parentId).forEach(f=>{
       if(excluded.has(f.id)) return;
@@ -659,7 +662,7 @@ function folderOptionList(excludeSubtreeRootId){
       walk(f.id, depth+1);
     });
   };
-  walk("root", 1);
+  walk(baseId, baseId === "root" ? 1 : 0);
   return opts;
 }
 function openMoveModal(type, id){
@@ -668,7 +671,9 @@ function openMoveModal(type, id){
   moveTarget = { type, id };
   document.getElementById("move-file-name").textContent = item.name;
   const currentParent = type === "folder" ? item.parent_id : item.folder_id;
-  const options = folderOptionList(type === "folder" ? id : null);
+  // «Тогло Инээ Сур» доторх зүйлийг зөвхөн тэр хэсгийн анги/фолдер руу зөөнө.
+  const inTis = !!tisChainOf(type === "folder" ? id : item.folder_id);
+  const options = folderOptionList(type === "folder" ? id : null, inTis ? TIS_ROOT : "root");
   document.getElementById("move-folder-select").innerHTML = options.map(o=>
     `<option value="${o.id}"${o.id===currentParent ? " selected" : ""}>${escapeHtml(o.label)}</option>`
   ).join("");
@@ -682,6 +687,8 @@ async function doMoveFile(){
   const { error } = await supabase.from(table).update({ [field]: newFolderId }).eq("id", moveTarget.id);
   if(error){ showToast("Зөөхөд алдаа: " + error.message, true); return; }
   closeModal("modal-move");
+  showToast("Зөөлөө ✓");
+  loadData();
 }
 
 /* ---------------- QR schedule / countdown ---------------- */
@@ -1801,6 +1808,7 @@ async function doRename(){
   const { error } = await supabase.from(table).update({ name: val }).eq("id", renameTarget.id);
   if(error){ showToast("Нэр солиход алдаа: " + error.message, true); return; }
   closeModal("modal-rename");
+  if(renameTarget.type !== "qr") loadData();
 }
 async function deleteFile(id){
   const f = fileById(id);
@@ -1810,6 +1818,27 @@ async function deleteFile(id){
   if(rmErr){ showToast("Устгахад алдаа: " + rmErr.message, true); return; }
   const { error: dbErr } = await supabase.from("files").delete().eq("id", f.id);
   if(dbErr){ showToast("Устгахад алдаа: " + dbErr.message, true); return; }
+  if(currentFileId() === f.id) location.hash = "f=" + encodeURIComponent(f.folder_id || "root");
+  showToast("Устгалаа.");
+  loadData();
+}
+
+// Засварласан файлаар солих: шинэ файлыг хуулж, мөрийг шинэчлээд хуучин файлыг устгана.
+async function replaceFile(id, nf){
+  const f = fileById(id);
+  if(!f || !nf) return;
+  if(!confirm(`"${f.name}" файлыг "${nf.name}" файлаар солих уу? Хуучин файл устна.`)) return;
+  const ext = extOf(nf.name);
+  const path = `${tisChainOf(f.folder_id) ? "tis/" : ""}${uid()}.${ext || "bin"}`;
+  const mime = nf.type || mimeFor(ext);
+  showToast("Солиж байна…");
+  const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, nf, { contentType: mime, upsert: false });
+  if(upErr){ showToast("Солиход алдаа: " + upErr.message, true); return; }
+  const { error: dbErr } = await supabase.from("files").update({ name: nf.name, ext, mime, storage_path: path, size: nf.size, added_at: new Date().toISOString() }).eq("id", f.id);
+  if(dbErr){ await supabase.storage.from(BUCKET).remove([path]); showToast("Солиход алдаа: " + dbErr.message, true); return; }
+  await supabase.storage.from(BUCKET).remove([f.storage_path]);
+  showToast("Файлыг солилоо ✓");
+  loadData();
 }
 
 // Deleting a folder cascades (DB-level) to all its subfolders and the files
@@ -2026,6 +2055,11 @@ async function openViewer(fileId){
   body.innerHTML = `<div class="center-card">Ачааллаж байна…</div>`;
   viewerQrTarget = f ? { name: f.name, url: publicUrlFor(f.storage_path) } : null;
   document.getElementById("viewer-qr-btn").hidden = !session || !f;
+  const dl = document.getElementById("viewer-dl-btn");
+  dl.hidden = !f;
+  if(f) dl.href = supabase.storage.from(BUCKET).getPublicUrl(f.storage_path, { download: f.name }).data.publicUrl;
+  document.getElementById("viewer-move-btn").hidden = !canMoveFile(f);
+  ["viewer-rename-btn", "viewer-replace-btn", "viewer-del-btn"].forEach(b=> document.getElementById(b).hidden = !canEditFile(f));
   if(!f){ body.innerHTML = `<div class="center-card">Энэ файл олдсонгүй. Устгагдсан байж магадгүй.</div>`; return; }
 
   const url = publicUrlFor(f.storage_path);
@@ -2145,6 +2179,14 @@ function wireStaticEvents(){
   document.getElementById("move-go").addEventListener("click", doMoveFile);
   document.getElementById("viewer-close-btn").addEventListener("click", closeViewer);
   document.getElementById("viewer-qr-btn").addEventListener("click", openQrGenFromViewer);
+  document.getElementById("viewer-move-btn").addEventListener("click", ()=> openMoveModal("file", currentFileId()));
+  document.getElementById("viewer-rename-btn").addEventListener("click", ()=> openRename("file", currentFileId()));
+  document.getElementById("viewer-del-btn").addEventListener("click", ()=> deleteFile(currentFileId()));
+  document.getElementById("viewer-replace-btn").addEventListener("click", ()=> document.getElementById("viewer-replace-input").click());
+  document.getElementById("viewer-replace-input").addEventListener("change", async (e)=>{
+    const nf = e.target.files && e.target.files[0]; e.target.value = "";
+    if(nf) await replaceFile(currentFileId(), nf);
+  });
 
   document.getElementById("cal-add-category-btn").addEventListener("click", openCalCategoryManager);
   document.getElementById("cal-year-input").addEventListener("change", async (e)=>{
