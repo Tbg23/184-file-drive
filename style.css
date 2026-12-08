@@ -659,7 +659,7 @@ body.att-mode #admin-btn{display:none!important;}
 .u-tile b{font-size:26px;line-height:1.1;color:var(--text);}
 .u-tile b small{font-size:14px;color:var(--text-dim);font-weight:500;}
 .u-tile span{font-size:13px;color:var(--text-dim);}
-.u-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:18px;}
+.u-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:18px;}
 .u-chart{border:1px solid var(--border);border-radius:12px;padding:10px 10px 4px;}
 .u-chart-title{font-size:14px;color:var(--text-dim);margin-bottom:4px;}
 .u-chart-title b{color:var(--text);margin-left:4px;}
@@ -677,3 +677,4 @@ body.att-mode #admin-btn{display:none!important;}
 .u-htrack{height:10px;background:var(--surface-2);border-radius:5px;overflow:hidden;}
 .u-hbar{display:block;height:100%;background:var(--accent);border-radius:0 4px 4px 0;}
 .u-hval{font-variant-numeric:tabular-nums;color:var(--text);}
+@media (max-width:760px){.u-charts{grid-template-columns:1fr;}}
