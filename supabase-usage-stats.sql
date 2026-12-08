@@ -52,6 +52,9 @@ security definer
 set search_path = public
 as $$
 declare d0 date; res jsonb; n int := greatest(1, least(coalesce(p_days,7), 120));
+        -- Хандалт бүртгэж эхэлсэн мөч. Үүнээс өмнөх нэвтрэлтийг QR (Дүрэм, журам) болон
+        -- хуанлитай танилцсан гэж тооцно. «Тогло Инээ Сур»-ыг зөвхөн бодит орсноор тоолно.
+        cut timestamptz := '2026-12-08 06:07:00+00';
 begin
   if auth.role() <> 'authenticated' then raise exception 'Эрхгүй'; end if;
   d0 := (now() at time zone 'Asia/Ulaanbaatar')::date - (n - 1);
@@ -59,7 +62,10 @@ begin
   c as (select (checked_in_at at time zone 'Asia/Ulaanbaatar')::date d, teacher_id, teacher_name, checked_in_at
         from checkins where checked_in_at >= (d0::timestamp at time zone 'Asia/Ulaanbaatar')),
   v as (select (viewed_at at time zone 'Asia/Ulaanbaatar')::date d, kind, item, teacher_name, device
-        from site_views where viewed_at >= (d0::timestamp at time zone 'Asia/Ulaanbaatar'))
+        from site_views where viewed_at >= (d0::timestamp at time zone 'Asia/Ulaanbaatar')
+        union all
+        select c.d, k.kind, null, c.teacher_name, null from c cross join (values ('qr'),('calendar')) k(kind)
+        where c.checked_in_at < cut)
   select jsonb_build_object(
     'from', d0,
     'days', (select jsonb_agg(jsonb_build_object(
