@@ -1591,7 +1591,7 @@ function usageBarChart(days, key, title, total){
   const max = Math.max(1, ...vals);
   const step = max <= 4 ? 1 : Math.ceil(max / 4);
   const top = Math.ceil(max / step) * step;
-  const cw = (W - padL - padR) / n, bw = Math.max(3, Math.min(28, cw - 2));
+  const cw = (W - padL - padR) / n, bw = Math.max(1, Math.min(28, cw > 6 ? cw - 2 : cw * 0.75));
   const y = v => padT + (H - padT - padB) * (1 - v / top);
   let grid = "";
   for(let v = 0; v <= top; v += step){
@@ -1602,7 +1602,8 @@ function usageBarChart(days, key, title, total){
     const r = Math.min(4, bw/2, h);
     const path = v > 0
       ? `<path class="u-bar" d="M${x},${H-padB} V${yy+r} Q${x},${yy} ${x+r},${yy} H${x+bw-r} Q${x+bw},${yy} ${x+bw},${yy+r} V${H-padB} Z"/>` : "";
-    const lbl = (!many || i % 5 === (n-1) % 5) ? `<text x="${x+bw/2}" y="${H-8}" class="u-axis" text-anchor="middle">${usageDayLabel(d.d, many)}</text>` : "";
+    const every = Math.max(1, Math.ceil(n / 7));
+    const lbl = (!many || i % every === (n-1) % every) ? `<text x="${x+bw/2}" y="${H-8}" class="u-axis" text-anchor="middle">${usageDayLabel(d.d, many)}</text>` : "";
     const val = !many && v > 0 ? `<text x="${x+bw/2}" y="${yy-4}" class="u-val" text-anchor="middle">${v}</text>` : "";
     return `<g class="u-col"><title>${usageDayLabel(d.d, false)}: ${v}</title><rect x="${padL + cw*i}" y="${padT}" width="${cw}" height="${H-padT-padB}" class="u-hit"/>${path}${val}${lbl}</g>`;
   }).join("");

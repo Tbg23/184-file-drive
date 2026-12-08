@@ -57,6 +57,12 @@ declare d0 date; res jsonb; n int := greatest(1, least(coalesce(p_days,7), 120))
         cut timestamptz := '2026-12-08 06:07:00+00';
 begin
   if auth.role() <> 'authenticated' then raise exception 'Эрхгүй'; end if;
+  -- p_days <= 0 бол «Бүх хугацаа»: анхны нэвтрэлтээс өнөөдөр хүртэл.
+  if coalesce(p_days,7) <= 0 then
+    select least(400, greatest(1, (now() at time zone 'Asia/Ulaanbaatar')::date
+             - coalesce(min((checked_in_at at time zone 'Asia/Ulaanbaatar')::date), (now() at time zone 'Asia/Ulaanbaatar')::date) + 1))
+      into n from checkins;
+  end if;
   d0 := (now() at time zone 'Asia/Ulaanbaatar')::date - (n - 1);
   with days as (select generate_series(d0, d0 + (n - 1), interval '1 day')::date d),
   c as (select (checked_in_at at time zone 'Asia/Ulaanbaatar')::date d, teacher_id, teacher_name, checked_in_at
