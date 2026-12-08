@@ -213,7 +213,6 @@ async function renderLateEntry(){
   body.innerHTML = `
     <div class="registry-panel ex-entry-head">
       <label class="ex-field"><span>Огноо</span><input type="date" id="late-date" value="${late.date}" max="${ymd(new Date())}"></label>
-      <div class="ex-hint">Ангиа сонгоод хоцорсон сурагчийн хажууд <b>хэдэн минут</b> хоцорсныг бичээд «Хадгалах» дарна.</div>
     </div>
     <div class="registry-panel">${chips || `<div class="ex-empty">Сурагчдын жагсаалт хоосон байна.</div>`}</div>
     <div id="late-class"></div>`;
@@ -472,7 +471,6 @@ export async function renderMood(){
       <canvas id="mood-qr" width="132" height="132" aria-label="Сурагчдын бөглөх хуудасны QR"></canvas>
       <div class="ex-qr-info">
         <h3>Сурагчид энэ QR-ыг уншуулж бөглөнө</h3>
-        <p class="ex-hint">6–12-р ангийн сурагч өдөрт нэг удаа, <b>нэргүйгээр</b> өнөөдөр сургууль дээр ямар санагдаж байгаагаа бөглөнө. Багшийн код хэрэггүй.</p>
         <div class="ex-url mono">${esc(moodUrl())}</div>
         <div class="actions"><button type="button" class="btn-ghost" id="mood-copy">🔗 Холбоос хуулах</button>
           <button type="button" class="btn-ghost" id="mood-qr-png">🖼️ QR татах (PNG)</button>

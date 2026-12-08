@@ -102,7 +102,6 @@
           <button class="btn-primary" id="qr-add-btn">➕ QR нэмэх</button>
         </div>
       </div>
-      <p class="hint" style="margin:-8px 0 16px;">Нэрээ олоод, QR-аа утасны камераар уншуулж жагсаалт/журмаа нээнэ үү.</p>
       <div class="qr-category-tabs" id="qr-category-tabs"></div>
       <div id="qr-grid" class="qr-grid"></div>
     </div>
@@ -190,7 +189,6 @@
       <div class="topbar">
         <div class="crumbs"><span>Бүртгэл</span></div>
       </div>
-      <p class="hint" style="margin:-8px 0 16px;">Нэвтрэх код нэг нийтлэг — бүгд ижилхэн код ашиглана. Багш өөрийн бүлэг, нэрээ зөв тохируулж оруулснаар систем хэн орсныг тэмдэглэдэг (бүлэг буруу бол нэр зөв байсан ч нэвтрэхгүй).</p>
       <div class="registry-layout-top">
         <div class="registry-panel" id="gate-code-panel" hidden>
           <h3>Нийтлэг нэвтрэх код</h3>
@@ -200,7 +198,6 @@
           </div>
           <p class="hint" id="gate-code-status" style="margin:8px 0 0;"></p>
           <h3 style="margin-top:18px;">⏰ Ирц бүртгэх код</h3>
-          <p class="hint" style="margin:-6px 0 10px;">Энэ кодоор нэвтэрсэн хүнд зөвхөн хоцролтын бүртгэл, сэтгэл мэдрэмжийн хуудас нээгдэнэ.</p>
           <div class="registry-add-row">
             <input type="text" id="att-code-input" placeholder="Жишээ: IRTS184" />
             <button class="btn-primary" id="att-code-save">Хадгалах</button>
@@ -229,12 +226,10 @@
             <button type="button" data-usage-days="0">Бүх хугацаа</button>
           </div>
         </div>
-        <p class="hint" style="margin:-4px 0 14px;">Багш нар хэдэн удаа нэвтэрсэн, «Тогло Инээ Сур», «Дүрэм, журам» (QR), хуанли руу хэдэн удаа орсныг харуулна. Нэг багш нэг хэсгийг 10 минутын дотор дахин нээвэл нэг удаа тоолно. 2026.12.08-аас өмнө нэвтэрсэн багшийг «Дүрэм, журам» (QR) болон хуанлитай танилцсан гэж тооцсон; түүнээс хойш бодитоор орсныг тоолно. «Тогло Инээ Сур»-ыг зөвхөн бодитоор орсноор тоолно.</p>
         <div id="usage-body"><p class="hint">Ачаалж байна…</p></div>
       </div>
       <div class="registry-panel" id="perm-admin-panel" style="margin-bottom:20px;" hidden>
         <h3>Админ эрхийн удирдлага</h3>
-        <p class="hint">Имэйл хаягаар админы эрхийг тохируулна. Бүртгэгдээгүй имэйл автоматаар бүх эрхтэй (хязгааргүй) гэж тооцогдоно — зөвхөн хязгаарлах шаардлагатай хүмүүсийг л энд нэмнэ. Акаунтыг өөрөө Supabase dashboard дээрээ үүсгэнэ.</p>
         <div class="registry-add-row">
           <input type="email" id="perm-email-input" placeholder="admin@example.com" />
           <button class="btn-ghost" id="perm-load-go">Ачаалах / Шинээр</button>
@@ -244,7 +239,7 @@
           <div class="perm-switch-row"><span>QR байрлал солих</span><label class="switch"><input type="checkbox" id="perm-qr-order"><span class="slider"></span></label></div>
           <div class="perm-switch-row"><span>Файл зөөвөрлөх</span><label class="switch"><input type="checkbox" id="perm-manage-files"><span class="slider"></span></label></div>
           <div class="perm-switch-row"><span>Бүртгэл үүсгэх/устгах</span><label class="switch"><input type="checkbox" id="perm-manage-registry"><span class="slider"></span></label></div>
-          <div class="perm-switch-row"><span>🎲 Зөвхөн «Тогло Инээ Сур»-ыг засна<br><small class="hint">Асаавал энэ хаяг зөвхөн Тогло Инээ Сур хэсэгт фолдер үүсгэж, файл оруулж, устгана. Бусад хэсгийг зөвхөн үзнэ.</small></span><label class="switch"><input type="checkbox" id="perm-only-tis"><span class="slider"></span></label></div>
+          <div class="perm-switch-row"><span>🎲 Зөвхөн «Тогло Инээ Сур»-ыг засна</span><label class="switch"><input type="checkbox" id="perm-only-tis"><span class="slider"></span></label></div>
           <div class="modal-actions" style="justify-content:flex-start;margin-top:14px;">
             <button class="btn-primary" id="perm-save-go">Хадгалах</button>
             <button class="btn-ghost" id="perm-delete-go">Хязгаарлалт арилгах</button>
@@ -254,7 +249,6 @@
       </div>
       <div class="registry-panel" id="teacher-bulk-panel" style="margin-bottom:20px;" hidden>
         <h3>Багш нарыг олноор нэмэх</h3>
-        <p class="hint">Нэр бүрийг тусдаа мөрөнд бичиж/paste хийгээд, аль бүлэгт орохыг нь сонгож нэг дор нэмнэ.</p>
         <textarea id="teacher-bulk-input" rows="6" placeholder="Нэр 1&#10;Нэр 2&#10;Нэр 3&#10;..."></textarea>
         <div class="registry-add-row" style="margin-top:10px;">
           <select id="teacher-bulk-group-select"></select>
@@ -288,7 +282,6 @@
 <div class="overlay" id="modal-admin">
   <div class="modal">
     <h2>Админ нэвтрэх</h2>
-    <p class="hint">Файл нэмэх, устгах, нэр солихын тулд Supabase-д бүртгэсэн админ имэйл/нууц үгээ оруулна уу.</p>
     <label>Имэйл</label>
     <input type="email" id="admin-email" autocomplete="username" />
     <label>Нууц үг</label>
@@ -305,7 +298,6 @@
 <div class="overlay" id="modal-folder">
   <div class="modal">
     <h2>Шинэ фолдер</h2>
-    <p class="hint">Одоогийн фолдерт дэд фолдер үүсгэнэ.</p>
     <label>Фолдерын нэр</label>
     <input type="text" id="new-folder-name" placeholder="Жишээ: 10 бүлэг" />
     <div class="modal-actions">
@@ -319,7 +311,6 @@
 <div class="overlay" id="modal-upload">
   <div class="modal">
     <h2>Файл нэмэх</h2>
-    <p class="hint">docx, xlsx, pdf, png/jpg, drawio, pptx зэрэг ямар ч төрлийн файл байршуулж болно. Олон файл зэрэг сонгож болно.</p>
     <label>Файл сонгох</label>
     <input type="file" id="file-input" multiple />
     <div id="upload-status" class="hint" style="margin-top:10px;"></div>
@@ -361,7 +352,6 @@
 <div class="overlay" id="modal-qr-add">
   <div class="modal">
     <h2>QR нэмэх</h2>
-    <p class="hint">Холбоосоо оруулаад лого бүхий QR код үүсгээд, шууд самбарт хадгална.</p>
     <label>Нэр</label>
     <input type="text" id="qr-item-name" placeholder="Жишээ: Б.Наранцэцэг" />
     <label>Холбоос (URL)</label>
