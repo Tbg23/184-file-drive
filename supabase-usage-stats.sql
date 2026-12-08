@@ -1,0 +1,92 @@
+-- Сайтын хандалтын статистик (2026-12-08).
+-- Багш «Тогло Инээ Сур», «Дүрэм, журам» (QR), «Хичээлийн жилийн хуанли» руу орох,
+-- QR татах бүрийг site_views-д бүртгэнэ. Нэвтрэлтийг checkins хүснэгтээс тоолно.
+-- Бүртгэл хэсгийн график site_usage_stats()-аар нэгтгэсэн тоог авна.
+
+create table if not exists site_views (
+  id bigint generated always as identity primary key,
+  teacher_id text references teachers(id) on delete set null,
+  teacher_name text,
+  device text,
+  kind text not null check (kind in ('tis','qr','calendar','qr_dl')),
+  item text,
+  viewed_at timestamptz not null default now()
+);
+create index if not exists site_views_at_idx on site_views (viewed_at);
+alter table site_views enable row level security;
+drop policy if exists "authenticated read site_views" on site_views;
+create policy "authenticated read site_views" on site_views for select
+  using (auth.role() = 'authenticated');
+
+-- Багш (anon) зөвхөн энэ функцээр бичнэ. Нэг төхөөрөмж нэг хэсгийг 10 минутын
+-- дотор дахин нээвэл давхар тоолохгүй.
+create or replace function log_site_view(p_name text, p_group text, p_device text, p_kind text, p_item text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare tid text; nm text := nullif(left(trim(coalesce(p_name,'')), 120), '');
+        dev text := nullif(left(coalesce(p_device,''), 64), '');
+        it text := nullif(left(coalesce(p_item,''), 200), '');
+begin
+  if p_kind not in ('tis','qr','calendar','qr_dl') then return; end if;
+  if exists (select 1 from site_views
+             where kind = p_kind and item is not distinct from it
+               and coalesce(device,'') = coalesce(dev,'') and coalesce(teacher_name,'') = coalesce(nm,'')
+               and viewed_at > now() - interval '10 minutes') then return; end if;
+  if nm is not null then
+    select id into tid from teachers where name = nm and (p_group is null or group_id = p_group) limit 1;
+  end if;
+  insert into site_views (teacher_id, teacher_name, device, kind, item) values (tid, nm, dev, p_kind, it);
+end;
+$$;
+grant execute on function log_site_view(text, text, text, text, text) to anon, authenticated;
+
+-- Админд: сүүлийн p_days өдрийн нэгтгэл (Улаанбаатарын цагаар өдөрлөнө).
+create or replace function site_usage_stats(p_days int default 7)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare d0 date; res jsonb; n int := greatest(1, least(coalesce(p_days,7), 120));
+begin
+  if auth.role() <> 'authenticated' then raise exception 'Эрхгүй'; end if;
+  d0 := (now() at time zone 'Asia/Ulaanbaatar')::date - (n - 1);
+  with days as (select generate_series(d0, d0 + (n - 1), interval '1 day')::date d),
+  c as (select (checked_in_at at time zone 'Asia/Ulaanbaatar')::date d, teacher_id, teacher_name, checked_in_at
+        from checkins where checked_in_at >= (d0::timestamp at time zone 'Asia/Ulaanbaatar')),
+  v as (select (viewed_at at time zone 'Asia/Ulaanbaatar')::date d, kind, item, teacher_name, device
+        from site_views where viewed_at >= (d0::timestamp at time zone 'Asia/Ulaanbaatar'))
+  select jsonb_build_object(
+    'from', d0,
+    'days', (select jsonb_agg(jsonb_build_object(
+               'd', days.d,
+               'logins', (select count(*) from c where c.d = days.d),
+               'teachers', (select count(distinct teacher_id) from c where c.d = days.d),
+               'tis', (select count(*) from v where v.d = days.d and kind = 'tis'),
+               'qr', (select count(*) from v where v.d = days.d and kind in ('qr','qr_dl')),
+               'calendar', (select count(*) from v where v.d = days.d and kind = 'calendar')) order by days.d) from days),
+    'totals', jsonb_build_object(
+               'logins', (select count(*) from c),
+               'teachers', (select count(distinct teacher_id) from c),
+               'all_teachers', (select count(*) from teachers),
+               'tis', (select count(*) from v where kind = 'tis'),
+               'qr', (select count(*) from v where kind in ('qr','qr_dl')),
+               'calendar', (select count(*) from v where kind = 'calendar')),
+    'top_teachers', coalesce((select jsonb_agg(t) from (
+               select teacher_name name, count(*) n, max(checked_in_at) last
+               from c group by teacher_id, teacher_name order by count(*) desc, max(checked_in_at) desc limit 10) t), '[]'::jsonb),
+    'tis_items', coalesce((select jsonb_agg(t) from (
+               select coalesce(item,'Тогло Инээ Сур') item, count(*) n from v where kind = 'tis'
+               group by 1 order by 2 desc limit 10) t), '[]'::jsonb),
+    'qr_items', coalesce((select jsonb_agg(t) from (
+               select item, count(*) n from v where kind = 'qr_dl' and item is not null
+               group by 1 order by 2 desc limit 10) t), '[]'::jsonb)
+  ) into res;
+  return res;
+end;
+$$;
+grant execute on function site_usage_stats(int) to authenticated;

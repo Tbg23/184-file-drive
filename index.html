@@ -220,6 +220,17 @@
         <h3>Танилцсаны статистик</h3>
         <div id="registry-stats"></div>
       </div>
+      <div class="registry-panel" id="usage-panel" style="margin-bottom:20px;" hidden>
+        <div class="usage-head">
+          <h3>📊 Сайтын хандалт</h3>
+          <div class="usage-range" role="group" aria-label="Хугацаа">
+            <button type="button" data-usage-days="7" class="active">7 хоног</button>
+            <button type="button" data-usage-days="30">30 хоног</button>
+          </div>
+        </div>
+        <p class="hint" style="margin:-4px 0 14px;">Багш нар хэдэн удаа нэвтэрсэн, «Тогло Инээ Сур», «Дүрэм, журам» (QR), хуанли руу хэдэн удаа орсныг харуулна. Нэг багш нэг хэсгийг 10 минутын дотор дахин нээвэл нэг удаа тоолно. QR-ыг утсаар уншуулсныг сайт мэдэх боломжгүй тул QR хуудас руу орсон, QR татсан тоог харуулна.</p>
+        <div id="usage-body"><p class="hint">Ачаалж байна…</p></div>
+      </div>
       <div class="registry-panel" id="perm-admin-panel" style="margin-bottom:20px;" hidden>
         <h3>Админ эрхийн удирдлага</h3>
         <p class="hint">Имэйл хаягаар админы эрхийг тохируулна. Бүртгэгдээгүй имэйл автоматаар бүх эрхтэй (хязгааргүй) гэж тооцогдоно — зөвхөн хязгаарлах шаардлагатай хүмүүсийг л энд нэмнэ. Акаунтыг өөрөө Supabase dashboard дээрээ үүсгэнэ.</p>

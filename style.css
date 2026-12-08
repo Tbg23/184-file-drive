@@ -647,3 +647,33 @@ body.att-mode #admin-btn{display:none!important;}
   .tis-grade{flex:none;}
   .tis-big .tis-grades{grid-template-columns:repeat(2,1fr);overflow:visible;}
 }
+
+/* ---------- Сайтын хандалтын график (Бүртгэл) ---------- */
+.usage-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;}
+.usage-head h3{margin:0;}
+.usage-range{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;}
+.usage-range button{border:0;background:var(--surface);color:var(--text-dim);padding:6px 12px;font:inherit;cursor:pointer;}
+.usage-range button.active{background:var(--accent-soft);color:var(--accent-strong);font-weight:600;}
+.u-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px;}
+.u-tile{background:var(--surface-2);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;}
+.u-tile b{font-size:26px;line-height:1.1;color:var(--text);}
+.u-tile b small{font-size:14px;color:var(--text-dim);font-weight:500;}
+.u-tile span{font-size:13px;color:var(--text-dim);}
+.u-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:18px;}
+.u-chart{border:1px solid var(--border);border-radius:12px;padding:10px 10px 4px;}
+.u-chart-title{font-size:14px;color:var(--text-dim);margin-bottom:4px;}
+.u-chart-title b{color:var(--text);margin-left:4px;}
+.u-chart svg{width:100%;height:auto;display:block;}
+.u-grid{stroke:var(--border);stroke-width:1;}
+.u-axis{fill:var(--text-dim);font-size:10px;}
+.u-val{fill:var(--text);font-size:10px;font-weight:600;}
+.u-bar{fill:var(--accent);}
+.u-hit{fill:transparent;}
+.u-col:hover .u-hit{fill:var(--accent-soft);}
+.u-lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;}
+.u-lists h4{margin:0 0 8px;font-size:14px;}
+.u-hrow{display:grid;grid-template-columns:minmax(90px,40%) 1fr auto;align-items:center;gap:8px;padding:3px 0;font-size:14px;}
+.u-hname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.u-htrack{height:10px;background:var(--surface-2);border-radius:5px;overflow:hidden;}
+.u-hbar{display:block;height:100%;background:var(--accent);border-radius:0 4px 4px 0;}
+.u-hval{font-variant-numeric:tabular-nums;color:var(--text);}

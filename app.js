@@ -288,6 +288,7 @@ function teacherLogout(){
   localStorage.removeItem("iso184_unlocked_until");
   localStorage.removeItem("iso184_att_code");
   localStorage.removeItem("iso184_teacher_name");
+  localStorage.removeItem("iso184_teacher_group");
   localStorage.removeItem("iso184_mode");
   document.body.classList.remove("att-mode");
   showGateMode("main");
@@ -321,6 +322,8 @@ async function tryUnlock(){
   if(error){ errEl.textContent = "Алдаа гарлаа: " + error.message; return; }
   if(!data){ errEl.textContent = "Бүлэг, нэр эсвэл код буруу байна. Дахин оролдоно уу."; return; }
   localStorage.setItem("iso184_unlocked_until", String(Date.now() + UNLOCK_DURATION_MS));
+  localStorage.setItem("iso184_teacher_name", name);
+  localStorage.setItem("iso184_teacher_group", groupId);
   localStorage.removeItem("iso184_mode");
   localStorage.removeItem("iso184_att_code");
   scheduleTeacherAutoLogout(UNLOCK_DURATION_MS);
@@ -334,6 +337,39 @@ function showApp(){
   else if(!location.hash) location.hash = "#f=root";
   renderSidebar();
   render();
+}
+
+/* ---------------- хандалтын бүртгэл ----------------
+   Багш «Тогло Инээ Сур», QR, хуанли руу ороход site_views-д нэг мөр нэмнэ
+   (админ, ирц бүртгэгчийг тоолохгүй). Статистик нь Бүртгэл хэсэгт харагдана. */
+let lastViewKey = "";
+function deviceId(){
+  let d = localStorage.getItem("iso184_device");
+  if(!d){ d = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem("iso184_device", d); }
+  return d;
+}
+function logView(kind, item){
+  if(session || isAttMode()) return;
+  supabase.rpc("log_site_view", {
+    p_name: localStorage.getItem("iso184_teacher_name") || null,
+    p_group: localStorage.getItem("iso184_teacher_group") || null,
+    p_device: deviceId(), p_kind: kind, p_item: item || null,
+  }).then(()=>{}, ()=>{});
+}
+function trackView(qrRoute, calRoute){
+  let kind = "", item = "";
+  if(qrRoute) kind = "qr";
+  else if(calRoute) kind = "calendar";
+  else {
+    const fid = currentFileId();
+    const f = fid ? fileById(fid) : null;
+    const chain = tisChainOf(f ? f.folder_id : currentFolderId());
+    if(chain){ kind = "tis"; item = chain[1] ? chain[1].name : "Тогло Инээ Сур"; }
+  }
+  const key = kind + "|" + item;
+  if(key === lastViewKey) return;
+  lastViewKey = key;
+  if(kind) logView(kind, item);
 }
 
 /* ---------------- admin auth ---------------- */
@@ -441,6 +477,7 @@ function render(){
   if(session && perms.onlyTis && isRegistryRoute()){ location.hash = "#tis"; return; }
   const lateRoute = isLateRoute();
   const moodRoute = isMoodRoute();
+  trackView(qrRoute, calRoute);
   document.getElementById("folder-view").hidden = qrRoute || calRoute || registryRoute || lateRoute || moodRoute;
   document.getElementById("late-view").hidden = !lateRoute;
   document.getElementById("mood-view").hidden = !moodRoute;
@@ -827,7 +864,7 @@ function renderQrGrid(){
   grid.querySelectorAll("[data-qr-delete]").forEach(el=>
     el.addEventListener("click", ()=> deleteQrItem(el.dataset.qrDelete)));
   grid.querySelectorAll("[data-qr-download]").forEach(el=>
-    el.addEventListener("click", ()=> downloadQrItemImage(qrItemById(el.dataset.qrDownload), el)));
+    el.addEventListener("click", ()=>{ const it = qrItemById(el.dataset.qrDownload); if(it) logView("qr_dl", it.name); downloadQrItemImage(it, el); }));
   grid.querySelectorAll("[data-qr-cat-assign]").forEach(el=>
     el.addEventListener("click", (e)=> e.stopPropagation()));
   grid.querySelectorAll("[data-qr-cat-assign]").forEach(el=>
@@ -1478,7 +1515,9 @@ function renderRegistry(){
   document.getElementById("perm-admin-panel").hidden = !perms.unrestricted;
   populateGroupSelects();
   renderGroupList();
+  document.getElementById("usage-panel").hidden = !perms.viewStats;
   if(perms.viewStats) renderStatsPanel();
+  if(perms.viewStats) loadUsage();
   renderTeacherList();
   if(perms.viewStats) renderCheckinList();
   if(perms.unrestricted) renderPermList();
@@ -1507,6 +1546,95 @@ async function saveGateCode(){
   if(error){ status.textContent = ""; showToast("Хадгалахад алдаа: " + error.message, true); return; }
   status.textContent = "Хадгалагдсан";
   setTimeout(()=>{ status.textContent = ""; }, 2500);
+}
+
+/* ---------------- Сайтын хандалтын график ---------------- */
+const usage = { days: 7, data: null, at: 0, loading: false, wired: false };
+async function loadUsage(force){
+  if(!usage.wired){
+    usage.wired = true;
+    document.querySelectorAll("[data-usage-days]").forEach(b=> b.addEventListener("click", ()=>{
+      usage.days = Number(b.dataset.usageDays);
+      document.querySelectorAll("[data-usage-days]").forEach(x=> x.classList.toggle("active", x===b));
+      loadUsage(true);
+    }));
+  }
+  if(usage.loading) return;
+  if(!force && usage.data && usage.data._days === usage.days && Date.now() - usage.at < 60000){ renderUsage(); return; }
+  usage.loading = true;
+  const { data, error } = await supabase.rpc("site_usage_stats", { p_days: usage.days });
+  usage.loading = false;
+  const body = document.getElementById("usage-body");
+  if(error){ body.innerHTML = `<p class="hint">Статистик ачаалахад алдаа: ${escapeHtml(error.message)}</p>`; return; }
+  usage.data = { ...data, _days: usage.days }; usage.at = Date.now();
+  renderUsage();
+}
+const MN_WD = ["Ня","Да","Мя","Лх","Пү","Ба","Бя"];
+function usageDayLabel(d, many){
+  const [y,m,dd] = d.split("-").map(Number);
+  const wd = MN_WD[new Date(y, m-1, dd).getDay()];
+  return many ? `${m}.${dd}` : `${wd} ${m}.${dd}`;
+}
+// Нэг цуваатай өдөр тутмын баганан график (inline SVG). Багана бүр дээр хулганаа
+// аваачихад тухайн өдрийн тоо гарна.
+function usageBarChart(days, key, title, total){
+  const W = 320, H = 150, padL = 26, padR = 6, padT = 18, padB = 24;
+  const n = days.length, many = n > 10;
+  const vals = days.map(d=> Number(d[key]) || 0);
+  const max = Math.max(1, ...vals);
+  const step = max <= 4 ? 1 : Math.ceil(max / 4);
+  const top = Math.ceil(max / step) * step;
+  const cw = (W - padL - padR) / n, bw = Math.max(3, Math.min(28, cw - 2));
+  const y = v => padT + (H - padT - padB) * (1 - v / top);
+  let grid = "";
+  for(let v = 0; v <= top; v += step){
+    grid += `<line x1="${padL}" x2="${W-padR}" y1="${y(v)}" y2="${y(v)}" class="u-grid"/><text x="${padL-5}" y="${y(v)+3}" class="u-axis" text-anchor="end">${v}</text>`;
+  }
+  const bars = days.map((d,i)=>{
+    const v = vals[i], x = padL + cw*i + (cw-bw)/2, yy = y(v), h = (H - padB) - yy;
+    const r = Math.min(4, bw/2, h);
+    const path = v > 0
+      ? `<path class="u-bar" d="M${x},${H-padB} V${yy+r} Q${x},${yy} ${x+r},${yy} H${x+bw-r} Q${x+bw},${yy} ${x+bw},${yy+r} V${H-padB} Z"/>` : "";
+    const lbl = (!many || i % 5 === (n-1) % 5) ? `<text x="${x+bw/2}" y="${H-8}" class="u-axis" text-anchor="middle">${usageDayLabel(d.d, many)}</text>` : "";
+    const val = !many && v > 0 ? `<text x="${x+bw/2}" y="${yy-4}" class="u-val" text-anchor="middle">${v}</text>` : "";
+    return `<g class="u-col"><title>${usageDayLabel(d.d, false)}: ${v}</title><rect x="${padL + cw*i}" y="${padT}" width="${cw}" height="${H-padT-padB}" class="u-hit"/>${path}${val}${lbl}</g>`;
+  }).join("");
+  return `<div class="u-chart"><div class="u-chart-title">${escapeHtml(title)} <b>${total}</b></div>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(title)}: өдөр бүрээр">${grid}${bars}</svg></div>`;
+}
+function usageHBars(rows, labelKey, emptyText, fmt){
+  if(!rows || !rows.length) return `<p class="hint">${emptyText}</p>`;
+  const max = Math.max(...rows.map(r=>r.n));
+  return rows.map(r=>`<div class="u-hrow" title="${escapeHtml(r[labelKey] || "")}: ${r.n}">
+    <span class="u-hname">${escapeHtml(r[labelKey] || "Тодорхойгүй")}</span>
+    <span class="u-htrack"><span class="u-hbar" style="width:${Math.max(4, r.n/max*100)}%"></span></span>
+    <span class="u-hval">${r.n}${fmt ? fmt(r) : ""}</span></div>`).join("");
+}
+function renderUsage(){
+  const body = document.getElementById("usage-body");
+  const d = usage.data;
+  if(!d || !d.days){ body.innerHTML = `<p class="hint">Мэдээлэл алга.</p>`; return; }
+  const t = d.totals || {};
+  const tile = (n, label) => `<div class="u-tile"><b>${n}</b><span>${label}</span></div>`;
+  body.innerHTML = `
+    <div class="u-tiles">
+      ${tile(t.logins || 0, "Нэвтрэлт")}
+      ${tile(`${t.teachers || 0}<small> / ${t.all_teachers || 0}</small>`, "Нэвтэрсэн багш")}
+      ${tile(t.tis || 0, "🎲 Тогло Инээ Сур")}
+      ${tile(t.qr || 0, "🔳 Дүрэм, журам (QR)")}
+      ${tile(t.calendar || 0, "📅 Хуанли")}
+    </div>
+    <div class="u-charts">
+      ${usageBarChart(d.days, "logins", "Нэвтрэлт", t.logins || 0)}
+      ${usageBarChart(d.days, "tis", "🎲 Тогло Инээ Сур", t.tis || 0)}
+      ${usageBarChart(d.days, "qr", "🔳 Дүрэм, журам (QR)", t.qr || 0)}
+      ${usageBarChart(d.days, "calendar", "📅 Хичээлийн жилийн хуанли", t.calendar || 0)}
+    </div>
+    <div class="u-lists">
+      <div><h4>Хамгийн олон нэвтэрсэн багш</h4>${usageHBars(d.top_teachers, "name", "Энэ хугацаанд нэвтрэлт алга.", r=>` <small class="hint">· ${fmtDateTime(r.last)}</small>`)}</div>
+      <div><h4>🎲 Тогло Инээ Сур — анги бүрээр</h4>${usageHBars(d.tis_items, "item", "Одоохондоо ороогүй байна.")}</div>
+      <div><h4>🔳 Хамгийн олон татсан QR</h4>${usageHBars(d.qr_items, "item", "Одоохондоо QR татаагүй байна.")}</div>
+    </div>`;
 }
 
 function renderStatsPanel(){
