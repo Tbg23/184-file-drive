@@ -127,3 +127,51 @@ begin
 end;
 $$;
 grant execute on function site_usage_stats(int, text) to authenticated;
+
+-- Сарын статистик (дугуй диаграмд): p_month = тухайн сарын аль нэг өдөр, p_group = бүлгийн шүүлт.
+-- by_group нь бүлгийн шүүлтгүй (бүх сургуулийн нэвтрэлт бүлгээр), бусад нь шүүлттэй.
+create or replace function site_month_stats(p_month date default null, p_group text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare m0 date; m1 date; res jsonb; g text := nullif(p_group, '');
+        cut timestamptz := '2026-12-08 06:07:00+00';
+        tz text := 'Asia/Ulaanbaatar';
+begin
+  if auth.role() <> 'authenticated' then raise exception 'Эрхгүй'; end if;
+  m0 := date_trunc('month', coalesce(p_month, (now() at time zone tz)::date))::date;
+  m1 := (m0 + interval '1 month')::date;
+  with ca as (select (k.checked_in_at at time zone tz)::date d, k.teacher_id, k.checked_in_at, coalesce(t.group_id, '__none__') grp
+              from checkins k left join teachers t on t.id = k.teacher_id),
+  cm as (select * from ca where d >= m0 and d < m1),
+  c as (select * from cm where g is null or grp = g),
+  vm as (select sv.kind, case when sv.teacher_id is null then null else coalesce(t.group_id, '__none__') end grp
+         from site_views sv left join teachers t on t.id = sv.teacher_id
+         where (sv.viewed_at at time zone tz)::date >= m0 and (sv.viewed_at at time zone tz)::date < m1
+         union all
+         select k.kind, cm.grp from cm cross join (values ('qr'),('calendar')) k(kind) where cm.checked_in_at < cut),
+  v as (select * from vm where g is null or grp = g),
+  tg as (select id, coalesce(group_id, '__none__') grp from teachers)
+  select jsonb_build_object(
+    'month', m0,
+    'months', coalesce((select jsonb_agg(x order by x.m) from (
+                select date_trunc('month', d)::date m, count(*) logins, count(distinct teacher_id) teachers
+                from ca where g is null or grp = g group by 1) x), '[]'::jsonb),
+    'by_group', coalesce((select jsonb_agg(x order by x.name) from (
+                select gr.id, gr.name, (select count(*) from cm where cm.grp = gr.id) logins
+                from (select id, name from dev_groups
+                      union all select '__none__', 'Бүлэггүй' where exists (select 1 from tg where grp = '__none__')) gr) x), '[]'::jsonb),
+    'logins', (select count(*) from c),
+    'teachers', (select count(distinct teacher_id) from c),
+    'all_teachers', (select count(*) from tg where g is null or grp = g),
+    'qr', (select count(*) from v where kind in ('qr','qr_dl')),
+    'calendar', (select count(*) from v where kind = 'calendar'),
+    'tis', (select count(*) from v where kind = 'tis')
+  ) into res;
+  return res;
+end;
+$$;
+grant execute on function site_month_stats(date, text) to authenticated;

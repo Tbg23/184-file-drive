@@ -1565,7 +1565,7 @@ async function saveGateCode(){
 }
 
 /* ---------------- Сайтын хандалтын график ---------------- */
-const usage = { days: 7, group: "", data: null, at: 0, loading: false, wired: false };
+const usage = { days: 7, group: "", month: "", data: null, mdata: null, at: 0, loading: false, wired: false };
 async function loadUsage(force){
   if(!usage.wired){
     usage.wired = true;
@@ -1584,7 +1584,11 @@ async function loadUsage(force){
   if(usage.loading) return;
   if(!force && usage.data && usage.data._days === usage.days && usage.data._group === usage.group && Date.now() - usage.at < 60000){ renderUsage(); return; }
   usage.loading = true;
-  const { data, error } = await supabase.rpc("site_usage_stats", { p_days: usage.days, p_group: usage.group || null });
+  const [{ data, error }, mres] = await Promise.all([
+    supabase.rpc("site_usage_stats", { p_days: usage.days, p_group: usage.group || null }),
+    supabase.rpc("site_month_stats", { p_month: usage.month || null, p_group: usage.group || null }),
+  ]);
+  usage.mdata = mres.error ? null : mres.data;
   usage.loading = false;
   const body = document.getElementById("usage-body");
   if(error){ body.innerHTML = `<p class="hint">Статистик ачаалахад алдаа: ${escapeHtml(error.message)}</p>`; return; }
@@ -1660,6 +1664,76 @@ function usageMembersHtml(rows){
       <span class="u-htrack"><span class="u-hbar" style="width:${r.n ? Math.max(4, r.n / Math.max(...rows.map(x=>x.n), 1) * 100) : 0}%"></span></span>
       <span class="u-hval">${r.n}${r.last ? ` <small class="hint">· ${fmtDateTime(r.last)}</small>` : ` <small class="hint">· нэвтрээгүй</small>`}</span></div>`).join("") : `<p class="hint">Энэ бүлэгт багш алга.</p>`}</div>`;
 }
+/* ---- Сарын дугуй диаграм ---- */
+const MN_MONTH = m => { const [y, mm] = String(m).split("-").map(Number); return `${y} оны ${mm}-р сар`; };
+const SLOT = i => `var(--c${(i % 8) + 1})`;
+// Бүлгийн өнгө нь бүлэгт тогтмол (нэрийн дарааллаар), сар солиход өөрчлөгдөхгүй.
+function groupColor(id){
+  const ids = [...groups].sort((a,b)=>a.name.localeCompare(b.name, "mn")).map(g=>g.id).concat("__none__");
+  const i = ids.indexOf(id); return i < 0 ? "var(--text-dim)" : SLOT(i);
+}
+function donutSvg(parts, center, sub, label){
+  const R = 62, W = 22, C = 2 * Math.PI * R, total = parts.reduce((a,p)=>a + p.value, 0);
+  let off = 0, segs = "";
+  if(total > 0){
+    const live = parts.filter(p=>p.value > 0);
+    const gap = live.length > 1 ? 2.5 : 0;
+    live.forEach(p=>{
+      const len = p.value / total * C;
+      segs += `<circle class="seg" r="${R}" cx="85" cy="85" fill="none" stroke="${p.color}" stroke-width="${W}"
+        stroke-dasharray="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 85 85)">
+        <title>${escapeHtml(p.label)}: ${p.value} (${Math.round(p.value / total * 100)}%)</title></circle>`;
+      off += len;
+    });
+  }
+  return `<svg viewBox="0 0 170 170" role="img" aria-label="${escapeHtml(label)}">
+    <circle r="${R}" cx="85" cy="85" fill="none" stroke="var(--surface-2)" stroke-width="${W}"/>${segs}
+    <text x="85" y="86" text-anchor="middle" class="u-dc-big">${center}</text>
+    <text x="85" y="106" text-anchor="middle" class="u-dc-small">${escapeHtml(sub)}</text></svg>`;
+}
+function donutCard(title, parts, center, sub, opts = {}){
+  const total = parts.reduce((a,p)=>a + p.value, 0);
+  const legend = parts.filter(p=>!opts.hideZero || p.value > 0).map(p=>{
+    const pct = total ? Math.round(p.value / total * 100) : 0;
+    return `<div class="${p.value ? "" : "zero"}"><i style="background:${p.color}"></i><span title="${escapeHtml(p.label)}">${escapeHtml(p.label)}</span><b>${p.value}<small>${pct}%</small></b></div>`;
+  }).join("");
+  return `<div class="u-donut"><div class="u-donut-title">${escapeHtml(title)}</div>
+    ${donutSvg(parts, center, sub, title)}<div class="u-legend">${legend || `<p class="hint">Мэдээлэл алга.</p>`}</div></div>`;
+}
+function usageMonthHtml(m){
+  if(!m) return "";
+  const months = m.months || [];
+  const cur = String(m.month).slice(0,10);
+  const list = months.map(x=>String(x.m).slice(0,10));
+  if(!list.includes(cur)) list.push(cur);
+  list.sort();
+  const sel = `<select id="usage-month" aria-label="Сар">${list.slice().reverse().map(x=>`<option value="${x}"${x===cur ? " selected" : ""}>${MN_MONTH(x)}</option>`).join("")}</select>`;
+  const byGroup = (m.by_group || []).map(g=>({ label: g.name, value: Number(g.logins) || 0, color: groupColor(g.id) }));
+  const tPct = m.all_teachers ? Math.round(m.teachers / m.all_teachers * 100) : 0;
+  const teachersParts = [
+    { label: "Нэвтэрсэн", value: Number(m.teachers) || 0, color: "var(--accent)" },
+    { label: "Нэвтрээгүй", value: Math.max(0, (m.all_teachers || 0) - (m.teachers || 0)), color: "var(--surface-2)" },
+  ];
+  const sections = [
+    { label: "🔳 Дүрэм, журам (QR)", value: Number(m.qr) || 0, color: SLOT(0) },
+    { label: "📅 Хуанли", value: Number(m.calendar) || 0, color: SLOT(1) },
+    { label: "🎲 Тогло Инээ Сур", value: Number(m.tis) || 0, color: SLOT(2) },
+  ];
+  const secTotal = sections.reduce((a,p)=>a + p.value, 0);
+  const maxM = Math.max(1, ...months.map(x=>x.logins));
+  const trend = months.length ? `<div class="u-months"><h4 style="margin:0 0 8px;font-size:14px;">Сар бүрийн нэвтрэлт</h4>${months.map(x=>{
+    const k = String(x.m).slice(0,10);
+    return `<div class="u-hrow" title="${MN_MONTH(k)}: ${x.logins} нэвтрэлт, ${x.teachers} багш"><span class="u-hname">${MN_MONTH(k)}</span>
+      <span class="u-htrack"><span class="u-hbar" style="width:${Math.max(3, x.logins / maxM * 100)}%;${k===cur ? "" : "opacity:.55"}"></span></span>
+      <span class="u-hval">${x.logins} <small class="hint">· ${x.teachers} багш</small></span></div>`; }).join("")}</div>` : "";
+  return `<div class="u-month">
+    <div class="u-month-head"><h4>📅 Сараар</h4>${sel}</div>
+    <div class="u-donuts">
+      ${usage.group ? "" : donutCard("Нэвтрэлт — бүлгээр", byGroup, String(m.logins || 0), "нэвтрэлт", { hideZero: false })}
+      ${donutCard("Нэвтэрсэн багш", teachersParts, `${tPct}%`, `${m.teachers || 0} / ${m.all_teachers || 0} багш`)}
+      ${donutCard("Хандалт — хэсгээр", sections, String(secTotal), "удаа орсон")}
+    </div>${trend}</div>`;
+}
 function renderUsage(){
   const body = document.getElementById("usage-body");
   const d = usage.data;
@@ -1686,6 +1760,9 @@ function renderUsage(){
       <div><h4>🎲 Тогло Инээ Сур — анги бүрээр</h4>${usageHBars(d.tis_items, "item", "Одоохондоо ороогүй байна.")}</div>
       <div><h4>🔳 Хамгийн олон татсан QR</h4>${usageHBars(d.qr_items, "item", "Одоохондоо QR татаагүй байна.")}</div>
     </div>`;
+  body.insertAdjacentHTML("beforeend", usageMonthHtml(usage.mdata));
+  const msel = document.getElementById("usage-month");
+  if(msel) msel.addEventListener("change", ()=>{ usage.month = msel.value; loadUsage(true); });
   body.querySelectorAll("[data-usage-pick]").forEach(tr=> tr.addEventListener("click", ()=>{
     usage.group = usage.group === tr.dataset.usagePick ? "" : tr.dataset.usagePick;
     document.getElementById("usage-group").value = usage.group;
