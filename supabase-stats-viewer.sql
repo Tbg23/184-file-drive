@@ -18,3 +18,7 @@ create or replace function is_full_admin()
 returns boolean language sql stable security definer set search_path = public as $$
   select auth.role() = 'authenticated' and not is_tis_editor() and not is_stats_viewer();
 $$;
+
+-- Статистик харагч нэвтрэлтийн түүхийг (checkins) зөвхөн уншина.
+drop policy if exists "stats viewers read checkins" on checkins;
+create policy "stats viewers read checkins" on checkins for select using (is_stats_viewer());
