@@ -85,13 +85,18 @@ function showToast(msg, isError){
 }
 
 /* ---------------- data ---------------- */
+// Сүлжээ түр тасарвал (Failed to fetch) хэдэн секундын дараа дахин уншина.
+const retryTimers = {};
+function retryLater(name, fn, ms = 4000){
+  if(retryTimers[name]) return;
+  retryTimers[name] = setTimeout(()=>{ retryTimers[name] = null; fn(); }, ms);
+}
 async function loadData(){
   const [{ data: f1, error: e1 }, { data: f2, error: e2 }] = await Promise.all([
     supabase.from("folders").select("*").order("position", { ascending:true }),
     supabase.from("files").select("*").order("added_at", { ascending:false }),
   ]);
-  if(e1) { showToast("Фолдер ачаалахад алдаа: " + e1.message, true); return; }
-  if(e2) { showToast("Файл ачаалахад алдаа: " + e2.message, true); return; }
+  if(e1 || e2) { retryLater("data", loadData); return; }
   folders = f1 || [];
   files = f2 || [];
   render();
@@ -1461,7 +1466,7 @@ let attCode = "";
 async function loadGateCode(){
   if(!session){ gateCode = null; return; }
   const { data, error } = await supabase.from("site_settings").select("*").eq("id","main").maybeSingle();
-  if(error){ showToast("Код ачаалахад алдаа: " + error.message, true); return; }
+  if(error){ retryLater("gate", loadGateCode); return; }
   gateCode = data ? data.gate_code : null;
   attCode = data ? (data.attendance_code || "") : "";
   render();
@@ -1471,14 +1476,14 @@ async function loadGateCode(){
 // hidden, validated server-side inside log_teacher_checkin.
 async function loadGroups(){
   const { data, error } = await supabase.from("dev_groups").select("*").order("name", { ascending:true });
-  if(error){ if(session) showToast("Бүлэг ачаалахад алдаа: " + error.message, true); return; }
+  if(error){ retryLater("groups", loadGroups); return; }
   groups = data || [];
   render();
   renderGatePickers();
 }
 async function loadTeachers(){
   const { data, error } = await supabase.from("teachers").select("*").order("name", { ascending:true });
-  if(error){ if(session) showToast("Багшийн жагсаалт ачаалахад алдаа: " + error.message, true); return; }
+  if(error){ retryLater("teachers", loadTeachers); return; }
   teachers = data || [];
   render();
   renderGatePickers();
@@ -1490,7 +1495,7 @@ async function loadCheckins(){
   let all = [];
   for(let from = 0; ; from += 1000){
     const { data, error } = await supabase.from("checkins").select("*").order("checked_in_at", { ascending:false }).range(from, from + 999);
-    if(error){ showToast("Нэвтрэлтийн түүх ачаалахад алдаа: " + error.message, true); return; }
+    if(error){ retryLater("checkins", loadCheckins); return; }
     all = all.concat(data || []);
     if(!data || data.length < 1000) break;
   }
