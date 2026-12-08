@@ -21,11 +21,13 @@ let session = null;
 // Granular admin permissions (email-keyed, see admin_permissions table). No
 // row for the current admin's email = unrestricted (full access, backward
 // compatible with the original single-admin design).
-let perms = { viewStats:false, manageQrOrder:false, manageFiles:false, manageRegistry:false, unrestricted:false, onlyTis:false };
+let perms = { viewStats:false, manageQrOrder:false, manageFiles:false, manageRegistry:false, unrestricted:false, onlyTis:false, onlyStats:false };
 // Бүтэн админ: нэвтэрсэн бөгөөд «зөвхөн Тогло Инээ Сур» засварлагч биш.
-function fullAdmin(){ return !!session && !perms.onlyTis; }
+// «Зөвхөн статистик харна» эрхтэй хүн юу ч засахгүй, зөвхөн Бүртгэл хэсгийн статистикийг харна.
+function fullAdmin(){ return !!session && !perms.onlyTis && !perms.onlyStats; }
+function canSeeRegistry(){ return fullAdmin() || (!!session && perms.onlyStats); }
 // Файлыг засах (нэр солих, солих, устгах) эрхтэй эсэх: бүтэн админ эсвэл «Тогло Инээ Сур» доторх файл.
-function canEditFile(f){ return !!session && !!f && (fullAdmin() || !!tisChainOf(f.folder_id)); }
+function canEditFile(f){ return !!session && !!f && (fullAdmin() || (perms.onlyTis && !!tisChainOf(f.folder_id))); }
 function canMoveFile(f){ return canEditFile(f) && (perms.manageFiles || !!tisChainOf(f.folder_id)); }
 let allPermRows = [];
 let currentPermEmail = null;
@@ -127,7 +129,7 @@ async function loadCalendarState(){
     render();
     return;
   }
-  if(session){ await seedCalendarState(); }
+  if(fullAdmin()){ await seedCalendarState(); }
   render();
 }
 // Анхны ангилал/бичлэгүүдийг эх HTML-ээс задалсан статик JSON-оос уншиж,
@@ -383,7 +385,7 @@ function applyModeUI(){
   document.body.classList.toggle("att-mode", att);
   document.getElementById("late-nav-link").hidden = !(fullAdmin() || att);
   document.getElementById("mood-nav-link").hidden = !(fullAdmin() || att);
-  document.getElementById("registry-nav-link").hidden = !fullAdmin();
+  document.getElementById("registry-nav-link").hidden = !canSeeRegistry();
 }
 function updateAdminUI(){
   applyModeUI();
@@ -392,7 +394,7 @@ function updateAdminUI(){
   document.getElementById("mood-view").dataset.shown = "";
   const statusEl = document.getElementById("admin-status");
   const btn = document.getElementById("admin-btn");
-  document.getElementById("registry-nav-link").hidden = !fullAdmin();
+  document.getElementById("registry-nav-link").hidden = !canSeeRegistry();
   document.getElementById("teacher-logout-btn").hidden = !!session;
   if(session){
     statusEl.textContent = "Админ: " + session.user.email;
@@ -405,7 +407,7 @@ function updateAdminUI(){
     btn.textContent = "Админ нэвтрэх";
     gateCode = null;
     checkins = [];
-    perms = { viewStats:false, manageQrOrder:false, manageFiles:false, manageRegistry:false, unrestricted:false, onlyTis:false };
+    perms = { viewStats:false, manageQrOrder:false, manageFiles:false, manageRegistry:false, unrestricted:false, onlyTis:false, onlyStats:false };
   }
   render();
 }
@@ -415,7 +417,7 @@ async function loadPermissions(){
   const { data, error } = await supabase.from("admin_permissions").select("*").eq("email", session.user.email).maybeSingle();
   if(error){ showToast("Эрх ачаалахад алдаа: " + error.message, true); return; }
   if(!data){
-    perms = { viewStats:true, manageQrOrder:true, manageFiles:true, manageRegistry:true, unrestricted:true, onlyTis:false };
+    perms = { viewStats:true, manageQrOrder:true, manageFiles:true, manageRegistry:true, unrestricted:true, onlyTis:false, onlyStats:false };
   } else {
     perms = {
       viewStats: !!data.can_view_stats,
@@ -424,12 +426,14 @@ async function loadPermissions(){
       manageRegistry: !!data.can_manage_registry,
       unrestricted: false,
       onlyTis: !!data.only_tis,
+      onlyStats: !data.only_tis && !!data.only_stats,
     };
     if(perms.onlyTis){ perms.viewStats = perms.manageQrOrder = perms.manageRegistry = false; }
+    if(perms.onlyStats){ perms.viewStats = true; perms.manageQrOrder = perms.manageFiles = perms.manageRegistry = false; }
   }
   if(perms.unrestricted) loadAllPermRows();
   applyModeUI();
-  document.getElementById("admin-status").textContent = (perms.onlyTis ? "Тогло Инээ Сур засварлагч: " : "Админ: ") + session.user.email;
+  document.getElementById("admin-status").textContent = (perms.onlyTis ? "Тогло Инээ Сур засварлагч: " : perms.onlyStats ? "Статистик харагч: " : "Админ: ") + session.user.email;
   // Засварлагч өөр хэсэгт байвал шууд өөрийн хэсэг рүү оруулна.
   if(perms.onlyTis && !isTisRoute() && !tisChainOf(currentFolderId())) location.hash = "#tis";
   render();
@@ -571,7 +575,7 @@ function render(){
 
   const listing = document.getElementById("listing");
   // «Тогло Инээ Сур» засварлагч зөвхөн тэр хэсэг дотор засна.
-  const isAdmin = !!session && (!perms.onlyTis || !!tisChain);
+  const isAdmin = fullAdmin() || (!!session && perms.onlyTis && !!tisChain);
   document.getElementById("admin-actions").hidden = !isAdmin;
 
   if(tisChain && tisChain.length === 1 && !q){ subFolders = []; if(!subFiles.length){ listing.innerHTML = ""; return; } }
@@ -1828,7 +1832,7 @@ function renderPermList(){
   if(allPermRows.length===0){ el.innerHTML = `<p class="hint">Хязгаарлагдсан админ алга байна.</p>`; return; }
   el.innerHTML = allPermRows.map(r=>`
     <div class="teacher-row">
-      <span class="teacher-name">${escapeHtml(r.email)}${r.only_tis ? ` <span class="hint">· зөвхөн Тогло Инээ Сур</span>` : ""}</span>
+      <span class="teacher-name">${escapeHtml(r.email)}${r.only_tis ? ` <span class="hint">· зөвхөн Тогло Инээ Сур</span>` : r.only_stats ? ` <span class="hint">· зөвхөн статистик харна</span>` : ""}</span>
       <button class="icon-btn" title="Засах" data-perm-edit="${escapeHtml(r.email)}">✎</button>
     </div>`).join("");
   el.querySelectorAll("[data-perm-edit]").forEach(b=>
@@ -1848,17 +1852,19 @@ async function loadPermForEmail(){
   document.getElementById("perm-manage-files").checked = data ? !!data.can_manage_files : false;
   document.getElementById("perm-manage-registry").checked = data ? !!data.can_manage_registry : false;
   document.getElementById("perm-only-tis").checked = data ? !!data.only_tis : false;
+  document.getElementById("perm-only-stats").checked = data ? !!data.only_stats : false;
   document.getElementById("perm-switches").hidden = false;
 }
 async function savePermForEmail(){
   if(!currentPermEmail) return;
   const { error } = await supabase.from("admin_permissions").upsert({
     email: currentPermEmail,
-    can_view_stats: document.getElementById("perm-view-stats").checked,
     can_manage_qr_order: document.getElementById("perm-qr-order").checked,
     can_manage_files: document.getElementById("perm-manage-files").checked,
     can_manage_registry: document.getElementById("perm-manage-registry").checked,
     only_tis: document.getElementById("perm-only-tis").checked,
+    only_stats: document.getElementById("perm-only-stats").checked && !document.getElementById("perm-only-tis").checked,
+    can_view_stats: document.getElementById("perm-view-stats").checked || document.getElementById("perm-only-stats").checked,
     updated_at: new Date().toISOString(),
   });
   if(error){ showToast("Хадгалахад алдаа: " + error.message, true); return; }
@@ -2195,7 +2201,7 @@ async function openViewer(fileId){
   document.getElementById("viewer-name").textContent = f ? f.name : "Файл олдсонгүй";
   body.innerHTML = `<div class="center-card">Ачааллаж байна…</div>`;
   viewerQrTarget = f ? { name: f.name, url: publicUrlFor(f.storage_path) } : null;
-  document.getElementById("viewer-qr-btn").hidden = !session || !f;
+  document.getElementById("viewer-qr-btn").hidden = !fullAdmin() || !f;
   const dl = document.getElementById("viewer-dl-btn");
   dl.hidden = !f;
   if(f) dl.href = supabase.storage.from(BUCKET).getPublicUrl(f.storage_path, { download: f.name }).data.publicUrl;
