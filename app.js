@@ -1485,9 +1485,16 @@ async function loadTeachers(){
 }
 async function loadCheckins(){
   if(!session){ checkins = []; return; }
-  const { data, error } = await supabase.from("checkins").select("*").order("checked_in_at", { ascending:false }).limit(200);
-  if(error){ showToast("Нэвтрэлтийн түүх ачаалахад алдаа: " + error.message, true); return; }
-  checkins = data || [];
+  // Бүх нэвтрэлтийг 1000-аар хувааж уншина (өмнө нь зөвхөн сүүлийн 200-г уншдаг байсан тул
+  // эрт нэвтэрсэн багш «Танилцсан» тооноос хасагдаж байсан).
+  let all = [];
+  for(let from = 0; ; from += 1000){
+    const { data, error } = await supabase.from("checkins").select("*").order("checked_in_at", { ascending:false }).range(from, from + 999);
+    if(error){ showToast("Нэвтрэлтийн түүх ачаалахад алдаа: " + error.message, true); return; }
+    all = all.concat(data || []);
+    if(!data || data.length < 1000) break;
+  }
+  checkins = all;
   render();
 }
 
@@ -1749,7 +1756,7 @@ function renderCheckinList(){
     list.innerHTML = `<p class="hint">Нэвтрэлт хараахан бүртгэгдээгүй байна.</p>`;
     return;
   }
-  list.innerHTML = checkins.map(c=>`
+  list.innerHTML = checkins.slice(0, 300).map(c=>`
     <div class="checkin-row">
       <span class="checkin-name">${escapeHtml(c.teacher_name)}</span>
       <span class="checkin-time mono">${fmtDateTime(c.checked_in_at)}</span>
