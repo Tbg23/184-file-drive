@@ -44,7 +44,10 @@ $$;
 grant execute on function log_site_view(text, text, text, text, text) to anon, authenticated;
 
 -- Админд: сүүлийн p_days өдрийн нэгтгэл (Улаанбаатарын цагаар өдөрлөнө).
-create or replace function site_usage_stats(p_days int default 7)
+-- p_group: мэргэжлийн хөгжлийн бүлгийн id (null = бүх бүлэг, '__none__' = бүлэггүй).
+-- 'groups' нь бүлгүүдийн харьцуулалт (шүүлтгүй), 'members' нь сонгосон бүлгийн бүх багш.
+drop function if exists site_usage_stats(int);
+create or replace function site_usage_stats(p_days int default 7, p_group text default null)
 returns jsonb
 language plpgsql
 stable
@@ -55,6 +58,7 @@ declare d0 date; res jsonb; n int := greatest(1, least(coalesce(p_days,7), 120))
         -- Хандалт бүртгэж эхэлсэн мөч. Үүнээс өмнөх нэвтрэлтийг QR (Дүрэм, журам) болон
         -- хуанлитай танилцсан гэж тооцно. «Тогло Инээ Сур»-ыг зөвхөн бодит орсноор тоолно.
         cut timestamptz := '2026-12-08 06:07:00+00';
+        g text := nullif(p_group, '');
 begin
   if auth.role() <> 'authenticated' then raise exception 'Эрхгүй'; end if;
   -- p_days <= 0 бол «Бүх хугацаа»: анхны нэвтрэлтээс өнөөдөр хүртэл.
@@ -65,13 +69,20 @@ begin
   end if;
   d0 := (now() at time zone 'Asia/Ulaanbaatar')::date - (n - 1);
   with days as (select generate_series(d0, d0 + (n - 1), interval '1 day')::date d),
-  c as (select (checked_in_at at time zone 'Asia/Ulaanbaatar')::date d, teacher_id, teacher_name, checked_in_at
-        from checkins where checked_in_at >= (d0::timestamp at time zone 'Asia/Ulaanbaatar')),
-  v as (select (viewed_at at time zone 'Asia/Ulaanbaatar')::date d, kind, item, teacher_name, device
-        from site_views where viewed_at >= (d0::timestamp at time zone 'Asia/Ulaanbaatar')
-        union all
-        select c.d, k.kind, null, c.teacher_name, null from c cross join (values ('qr'),('calendar')) k(kind)
-        where c.checked_in_at < cut)
+  ca as (select (k.checked_in_at at time zone 'Asia/Ulaanbaatar')::date d, k.teacher_id, k.teacher_name, k.checked_in_at,
+                coalesce(t.group_id, '__none__') grp
+         from checkins k left join teachers t on t.id = k.teacher_id
+         where k.checked_in_at >= (d0::timestamp at time zone 'Asia/Ulaanbaatar')),
+  va as (select (sv.viewed_at at time zone 'Asia/Ulaanbaatar')::date d, sv.kind, sv.item, sv.teacher_id,
+                case when sv.teacher_id is null then null else coalesce(t.group_id, '__none__') end grp
+         from site_views sv left join teachers t on t.id = sv.teacher_id
+         where sv.viewed_at >= (d0::timestamp at time zone 'Asia/Ulaanbaatar')
+         union all
+         select ca.d, k.kind, null, ca.teacher_id, ca.grp from ca cross join (values ('qr'),('calendar')) k(kind)
+         where ca.checked_in_at < cut),
+  tg as (select id, coalesce(group_id, '__none__') grp from teachers),
+  c as (select * from ca where g is null or grp = g),
+  v as (select * from va where g is null or grp = g)
   select jsonb_build_object(
     'from', d0,
     'days', (select jsonb_agg(jsonb_build_object(
@@ -84,10 +95,24 @@ begin
     'totals', jsonb_build_object(
                'logins', (select count(*) from c),
                'teachers', (select count(distinct teacher_id) from c),
-               'all_teachers', (select count(*) from teachers),
+               'all_teachers', (select count(*) from tg where g is null or grp = g),
                'tis', (select count(*) from v where kind = 'tis'),
                'qr', (select count(*) from v where kind in ('qr','qr_dl')),
                'calendar', (select count(*) from v where kind = 'calendar')),
+    'groups', coalesce((select jsonb_agg(x order by x.name) from (
+               select gr.id, gr.name,
+                 (select count(*) from tg where tg.grp = gr.id) total,
+                 (select count(distinct teacher_id) from ca where ca.grp = gr.id) teachers,
+                 (select count(*) from ca where ca.grp = gr.id) logins,
+                 (select count(*) from va where va.grp = gr.id and kind = 'tis') tis,
+                 (select count(*) from va where va.grp = gr.id and kind in ('qr','qr_dl')) qr,
+                 (select count(*) from va where va.grp = gr.id and kind = 'calendar') calendar
+               from (select id, name from dev_groups
+                     union all select '__none__', 'Бүлэггүй' where exists (select 1 from tg where grp = '__none__')) gr) x), '[]'::jsonb),
+    'members', case when g is null then null else coalesce((select jsonb_agg(m order by m.n desc, m.name) from (
+               select t.name, (select count(*) from c where c.teacher_id = t.id) n,
+                      (select max(checked_in_at) from checkins k where k.teacher_id = t.id) last
+               from teachers t where coalesce(t.group_id, '__none__') = g) m), '[]'::jsonb) end,
     'top_teachers', coalesce((select jsonb_agg(t) from (
                select teacher_name name, count(*) n, max(checked_in_at) last
                from c group by teacher_id, teacher_name order by count(*) desc, max(checked_in_at) desc limit 10) t), '[]'::jsonb),
@@ -101,4 +126,4 @@ begin
   return res;
 end;
 $$;
-grant execute on function site_usage_stats(int) to authenticated;
+grant execute on function site_usage_stats(int, text) to authenticated;

@@ -1565,7 +1565,7 @@ async function saveGateCode(){
 }
 
 /* ---------------- Сайтын хандалтын график ---------------- */
-const usage = { days: 7, data: null, at: 0, loading: false, wired: false };
+const usage = { days: 7, group: "", data: null, at: 0, loading: false, wired: false };
 async function loadUsage(force){
   if(!usage.wired){
     usage.wired = true;
@@ -1574,15 +1574,21 @@ async function loadUsage(force){
       document.querySelectorAll("[data-usage-days]").forEach(x=> x.classList.toggle("active", x===b));
       loadUsage(true);
     }));
+    document.getElementById("usage-group").addEventListener("change", (e)=>{ usage.group = e.target.value; loadUsage(true); });
   }
+  // Бүлгийн сонголтыг бүлгийн жагсаалтаас бөглөнө
+  const gsel = document.getElementById("usage-group");
+  const opts = `<option value="">Бүх бүлэг</option>` + groups.map(g=>`<option value="${g.id}">${escapeHtml(g.name)}</option>`).join("")
+    + (teachers.some(t=>!t.group_id) ? `<option value="__none__">Бүлэггүй</option>` : "");
+  if(gsel.dataset.opts !== opts){ gsel.innerHTML = opts; gsel.dataset.opts = opts; gsel.value = usage.group; }
   if(usage.loading) return;
-  if(!force && usage.data && usage.data._days === usage.days && Date.now() - usage.at < 60000){ renderUsage(); return; }
+  if(!force && usage.data && usage.data._days === usage.days && usage.data._group === usage.group && Date.now() - usage.at < 60000){ renderUsage(); return; }
   usage.loading = true;
-  const { data, error } = await supabase.rpc("site_usage_stats", { p_days: usage.days });
+  const { data, error } = await supabase.rpc("site_usage_stats", { p_days: usage.days, p_group: usage.group || null });
   usage.loading = false;
   const body = document.getElementById("usage-body");
   if(error){ body.innerHTML = `<p class="hint">Статистик ачаалахад алдаа: ${escapeHtml(error.message)}</p>`; return; }
-  usage.data = { ...data, _days: usage.days }; usage.at = Date.now();
+  usage.data = { ...data, _days: usage.days, _group: usage.group }; usage.at = Date.now();
   renderUsage();
 }
 const MN_WD = ["Ня","Да","Мя","Лх","Пү","Ба","Бя"];
@@ -1627,13 +1633,41 @@ function usageHBars(rows, labelKey, emptyText, fmt){
     <span class="u-htrack"><span class="u-hbar" style="width:${Math.max(4, r.n/max*100)}%"></span></span>
     <span class="u-hval">${r.n}${fmt ? fmt(r) : ""}</span></div>`).join("");
 }
+// Мэргэжлийн хөгжлийн бүлгүүдийн харьцуулалт: нэвтэрсэн багшийн хувь (багана) ба тоонууд.
+// Мөр дээр дарвал тухайн бүлгийн статистик руу шилжинэ.
+function usageGroupsHtml(rows){
+  if(!rows || !rows.length) return "";
+  const sorted = [...rows].sort((a,b)=> (b.teachers/Math.max(1,b.total)) - (a.teachers/Math.max(1,a.total)) || b.logins - a.logins);
+  const body = sorted.map(r=>{
+    const pct = r.total ? Math.round(r.teachers / r.total * 100) : 0;
+    return `<tr class="u-grow${usage.group===r.id ? " active" : ""}" data-usage-pick="${escapeHtml(r.id)}" title="${escapeHtml(r.name)}: ${r.teachers}/${r.total} багш нэвтэрсэн">
+      <td class="u-gname">${escapeHtml(r.name)}</td>
+      <td class="u-gbar"><span class="u-htrack"><span class="u-hbar" style="width:${Math.max(pct ? 3 : 0, pct)}%"></span></span>
+        <span class="u-gpct">${r.teachers}/${r.total} · <b>${pct}%</b></span></td>
+      <td class="num">${r.logins}</td><td class="num">${r.qr}</td><td class="num">${r.calendar}</td><td class="num">${r.tis}</td></tr>`;
+  }).join("");
+  return `<div class="u-groups"><h4>Мэргэжлийн хөгжлийн бүлгүүдийн харьцуулалт</h4>
+    <div class="u-gtable-wrap"><table class="u-gtable">
+      <thead><tr><th>Бүлэг</th><th>Нэвтэрсэн багш</th><th class="num">Нэвтрэлт</th><th class="num">🔳 QR</th><th class="num">📅 Хуанли</th><th class="num">🎲 ТИС</th></tr></thead>
+      <tbody>${body}</tbody></table></div></div>`;
+}
+function usageMembersHtml(rows){
+  if(!rows) return "";
+  const done = rows.filter(r=>r.n>0).length;
+  return `<div class="u-members"><h4>Бүлгийн багш нар <small class="hint">${done}/${rows.length} нэвтэрсэн</small></h4>
+    ${rows.length ? rows.map(r=>`<div class="u-hrow${r.n ? "" : " u-zero"}">
+      <span class="u-hname">${escapeHtml(r.name)}</span>
+      <span class="u-htrack"><span class="u-hbar" style="width:${r.n ? Math.max(4, r.n / Math.max(...rows.map(x=>x.n), 1) * 100) : 0}%"></span></span>
+      <span class="u-hval">${r.n}${r.last ? ` <small class="hint">· ${fmtDateTime(r.last)}</small>` : ` <small class="hint">· нэвтрээгүй</small>`}</span></div>`).join("") : `<p class="hint">Энэ бүлэгт багш алга.</p>`}</div>`;
+}
 function renderUsage(){
   const body = document.getElementById("usage-body");
   const d = usage.data;
   if(!d || !d.days){ body.innerHTML = `<p class="hint">Мэдээлэл алга.</p>`; return; }
   const t = d.totals || {};
   const tile = (n, label) => `<div class="u-tile"><b>${n}</b><span>${label}</span></div>`;
-  body.innerHTML = `
+  body.innerHTML = usageGroupsHtml(d.groups) + `
+    ${usage.group ? `<h4 class="u-sel-title">${escapeHtml((d.groups || []).find(g=>g.id===usage.group)?.name || "")}</h4>` : ""}
     <div class="u-tiles">
       ${tile(t.logins || 0, "Нэвтрэлт")}
       ${tile(`${t.teachers || 0}<small> / ${t.all_teachers || 0}</small>`, "Нэвтэрсэн багш")}
@@ -1648,10 +1682,15 @@ function renderUsage(){
       ${usageBarChart(d.days, "calendar", "📅 Хичээлийн жилийн хуанли", t.calendar || 0)}
     </div>
     <div class="u-lists">
-      <div><h4>Хамгийн олон нэвтэрсэн багш</h4>${usageHBars(d.top_teachers, "name", "Энэ хугацаанд нэвтрэлт алга.", r=>` <small class="hint">· ${fmtDateTime(r.last)}</small>`)}</div>
+      ${usage.group ? `<div>${usageMembersHtml(d.members)}</div>` : `<div><h4>Хамгийн олон нэвтэрсэн багш</h4>${usageHBars(d.top_teachers, "name", "Энэ хугацаанд нэвтрэлт алга.", r=>` <small class="hint">· ${fmtDateTime(r.last)}</small>`)}</div>`}
       <div><h4>🎲 Тогло Инээ Сур — анги бүрээр</h4>${usageHBars(d.tis_items, "item", "Одоохондоо ороогүй байна.")}</div>
       <div><h4>🔳 Хамгийн олон татсан QR</h4>${usageHBars(d.qr_items, "item", "Одоохондоо QR татаагүй байна.")}</div>
     </div>`;
+  body.querySelectorAll("[data-usage-pick]").forEach(tr=> tr.addEventListener("click", ()=>{
+    usage.group = usage.group === tr.dataset.usagePick ? "" : tr.dataset.usagePick;
+    document.getElementById("usage-group").value = usage.group;
+    loadUsage(true);
+  }));
 }
 
 function renderStatsPanel(){
