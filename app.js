@@ -185,7 +185,8 @@ async function ensureTisFolders(){
   if(!fullAdmin() || tisProvisioning || !dataLoaded) return;
   const missing = [];
   if(!folderById(TIS_ROOT)) missing.push({ id: TIS_ROOT, name: "Тогло Инээ Сур", parent_id: null, position: 0 });
-  TIS_GRADES.forEach((g, i)=>{ if(!folderById("tis-" + g)) missing.push({ id: "tis-" + g, name: g + "-р анги", parent_id: TIS_ROOT, position: i }); });
+  // Ангийн хавтсыг зөвхөн анх (tis-root үүсэх үед) үүсгэнэ. Дараа нь админ устгавал дахин үүсгэхгүй.
+  if(missing.length) TIS_GRADES.forEach((g, i)=>{ if(!folderById("tis-" + g)) missing.push({ id: "tis-" + g, name: g + "-р анги", parent_id: TIS_ROOT, position: i }); });
   if(!missing.length) return;
   tisProvisioning = true;
   const root = missing.filter(f=>f.id === TIS_ROOT), rest = missing.filter(f=>f.id !== TIS_ROOT);
@@ -208,7 +209,7 @@ function renderTisBar(chain){
   bar.className = atRoot ? "tis-bar tis-big" : "tis-bar";
   bar.innerHTML = (atRoot ? `<p class="tis-lead">Ангиа сонгоно уу. Анги бүрт 7 хоног бүрийн заавар, файлууд байрлана.${session ? " <b>Админ:</b> ангиа сонгоод «Шинэ фолдер»-оор 7 хоногийн фолдер үүсгэж, файлаа оруулна." : ""}</p>` : "") +
     `<div class="tis-grades">${grades.map(g=>{ const n = count(g.id);
-      return `<a href="#f=${encodeURIComponent(g.id)}" class="tis-grade${g.id === cur ? " on" : ""}"><b>${escapeHtml(g.name)}</b>${atRoot ? `<span>${n ? n + " файл" : "Файл алга"}</span>` : ""}${canRen ? `<span class="tis-acts"><button type="button" class="tis-ren" title="Нэр солих" data-tis-rename="${g.id}">✎</button>${g.id.startsWith("tis-") ? "" : `<button type="button" class="tis-ren tis-del" title="Устгах" data-tis-delete="${g.id}">✕</button>`}</span>` : ""}</a>`; }).join("")}</div>`;
+      return `<a href="#f=${encodeURIComponent(g.id)}" class="tis-grade${g.id === cur ? " on" : ""}"><b>${escapeHtml(g.name)}</b>${atRoot ? `<span>${n ? n + " файл" : "Файл алга"}</span>` : ""}${canRen ? `<span class="tis-acts"><button type="button" class="tis-ren" title="Нэр солих" data-tis-rename="${g.id}">✎</button>${`<button type="button" class="tis-ren tis-del" title="Устгах" data-tis-delete="${g.id}">✕</button>`}</span>` : ""}</a>`; }).join("")}</div>`;
   bar.querySelectorAll("[data-tis-rename]").forEach(b=>b.addEventListener("click", (e)=>{ e.preventDefault(); e.stopPropagation(); openRename("folder", b.dataset.tisRename); }));
   // 6–12-р ангийн үндсэн хавтсыг устгахгүй (сайт дахин үүсгэдэг); нэмэлт хавтсыг устгана.
   bar.querySelectorAll("[data-tis-delete]").forEach(b=>b.addEventListener("click", (e)=>{ e.preventDefault(); e.stopPropagation(); deleteFolder(b.dataset.tisDelete); }));
