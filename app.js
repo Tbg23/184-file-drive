@@ -101,6 +101,7 @@ async function loadData(){
   if(e1 || e2) { retryLater("data", loadData); return; }
   folders = f1 || [];
   files = f2 || [];
+  dataLoaded = true;
   render();
 }
 async function loadQrItems(){
@@ -178,8 +179,10 @@ let tisProvisioning = false;
 function isTisRoute(){ return location.hash === "#tis"; }
 function tisChainOf(id){ const c = breadcrumbChain(id); return c.length && c[0].id === TIS_ROOT ? c : null; }
 // Админ анх орход фолдерууд байхгүй бол автоматаар үүсгэнэ.
+// Фолдерын жагсаалт ачаалагдаагүй үед «байхгүй» гэж андуурч дахин үүсгэхгүй.
+let dataLoaded = false;
 async function ensureTisFolders(){
-  if(!fullAdmin() || tisProvisioning) return;
+  if(!fullAdmin() || tisProvisioning || !dataLoaded) return;
   const missing = [];
   if(!folderById(TIS_ROOT)) missing.push({ id: TIS_ROOT, name: "Тогло Инээ Сур", parent_id: null, position: 0 });
   TIS_GRADES.forEach((g, i)=>{ if(!folderById("tis-" + g)) missing.push({ id: "tis-" + g, name: g + "-р анги", parent_id: TIS_ROOT, position: i }); });
