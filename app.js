@@ -198,12 +198,15 @@ function renderTisBar(chain){
   if(!chain){ bar.hidden = true; bar.innerHTML = ""; return; }
   const grades = childFolders(TIS_ROOT);
   const atRoot = chain.length === 1, cur = chain[1] && chain[1].id;
+  // Ангийн хавтасны нэрийг бүтэн админ солино.
+  const canRen = fullAdmin();
   const count = (id)=>{ let n = filesIn(id).length; childFolders(id).forEach(c=>{ n += count(c.id); }); return n; };
   bar.hidden = false;
   bar.className = atRoot ? "tis-bar tis-big" : "tis-bar";
   bar.innerHTML = (atRoot ? `<p class="tis-lead">Ангиа сонгоно уу. Анги бүрт 7 хоног бүрийн заавар, файлууд байрлана.${session ? " <b>Админ:</b> ангиа сонгоод «Шинэ фолдер»-оор 7 хоногийн фолдер үүсгэж, файлаа оруулна." : ""}</p>` : "") +
     `<div class="tis-grades">${grades.map(g=>{ const n = count(g.id);
-      return `<a href="#f=${encodeURIComponent(g.id)}" class="tis-grade${g.id === cur ? " on" : ""}"><b>${escapeHtml(g.name)}</b>${atRoot ? `<span>${n ? n + " файл" : "Файл алга"}</span>` : ""}</a>`; }).join("")}</div>`;
+      return `<a href="#f=${encodeURIComponent(g.id)}" class="tis-grade${g.id === cur ? " on" : ""}"><b>${escapeHtml(g.name)}</b>${atRoot ? `<span>${n ? n + " файл" : "Файл алга"}</span>` : ""}${canRen ? `<button type="button" class="tis-ren" title="Нэр солих" data-tis-rename="${g.id}">✎</button>` : ""}</a>`; }).join("")}</div>`;
+  bar.querySelectorAll("[data-tis-rename]").forEach(b=>b.addEventListener("click", (e)=>{ e.preventDefault(); e.stopPropagation(); openRename("folder", b.dataset.tisRename); }));
 }
 
 /* ---------------- boot ---------------- */

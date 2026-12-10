@@ -641,6 +641,10 @@ body.att-mode #admin-btn{display:none!important;}
   background:var(--surface);color:var(--text);text-decoration:none;font-weight:700;font-size:14px;}
 .tis-grade:hover{border-color:var(--accent);}
 .tis-grade.on{background:var(--accent);border-color:var(--accent);color:#fff;}
+.tis-grade{position:relative;}
+.tis-ren{border:0;background:transparent;color:inherit;opacity:.55;cursor:pointer;font-size:14px;padding:2px 4px;border-radius:6px;line-height:1;}
+.tis-ren:hover{opacity:1;background:var(--folder-soft);}
+.tis-big .tis-ren{position:absolute;top:8px;right:8px;font-size:16px;}
 .tis-big .tis-grades{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;}
 .tis-big .tis-grade{flex-direction:column;align-items:flex-start;gap:4px;border-radius:14px;padding:18px 16px;box-shadow:var(--shadow);}
 .tis-big .tis-grade b{font-family:'Manrope',system-ui,sans-serif;font-size:20px;font-weight:800;color:var(--accent-strong);}
