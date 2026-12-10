@@ -201,8 +201,8 @@ function renderTisBar(chain){
   if(!chain){ bar.hidden = true; bar.innerHTML = ""; return; }
   const grades = childFolders(TIS_ROOT);
   const atRoot = chain.length === 1, cur = chain[1] && chain[1].id;
-  // Ангийн хавтасны нэрийг бүтэн админ солино.
-  const canRen = fullAdmin();
+  // Ангийн хавтасны нэрийг бүтэн админ болон «Тогло Инээ Сур» засварлагч солино.
+  const canRen = fullAdmin() || (!!session && perms.onlyTis);
   const count = (id)=>{ let n = filesIn(id).length; childFolders(id).forEach(c=>{ n += count(c.id); }); return n; };
   bar.hidden = false;
   bar.className = atRoot ? "tis-bar tis-big" : "tis-bar";
