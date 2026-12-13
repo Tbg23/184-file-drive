@@ -221,6 +221,9 @@ function renderTisBar(chain){
 const SPARK_ROOT = "spark-root";
 let sparkProvisioning = false;
 function isSparkRoute(){ return location.hash === "#spark"; }
+// Зөвхөн «Нийгмийн ухааны МХБ»-ийн багш нар болон бүтэн админ харна.
+const SPARK_GROUP_ID = "6f9e7293-f795-45fd-94b7-63754ec3da9c";
+function canSeeSpark(){ return fullAdmin() || localStorage.getItem("iso184_teacher_group") === SPARK_GROUP_ID; }
 function sparkChainOf(id){ const c = breadcrumbChain(id); return c.length && c[0].id === SPARK_ROOT ? c : null; }
 async function ensureSparkRoot(){
   if(!fullAdmin() || sparkProvisioning || !dataLoaded || folderById(SPARK_ROOT)) return;
@@ -507,6 +510,8 @@ function render(){
   const registryRoute = isRegistryRoute();
   if(isAttMode() && !isLateRoute() && !isMoodRoute()){ location.hash = "#late"; return; }
   if(isTisRoute()){ location.replace("#f=" + TIS_ROOT); return; }
+  document.getElementById("spark-nav-link").hidden = !canSeeSpark();
+  if(!canSeeSpark() && (isSparkRoute() || currentFolderId() === SPARK_ROOT || sparkChainOf(currentFolderId()) || (currentFileId() && fileById(currentFileId()) && sparkChainOf(fileById(currentFileId()).folder_id)))){ location.replace("#f=root"); return; }
   if(isSparkRoute()){ location.replace("#f=" + SPARK_ROOT); return; }
   if(!fullAdmin() && !isAttMode() && (isLateRoute() || isMoodRoute())){ location.hash = "#f=root"; return; }
   if(session && perms.onlyTis && isRegistryRoute()){ location.hash = "#tis"; return; }
