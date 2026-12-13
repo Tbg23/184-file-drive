@@ -21,14 +21,14 @@ let session = null;
 // Granular admin permissions (email-keyed, see admin_permissions table). No
 // row for the current admin's email = unrestricted (full access, backward
 // compatible with the original single-admin design).
-let perms = { viewStats:false, manageQrOrder:false, manageFiles:false, manageRegistry:false, unrestricted:false, onlyTis:false, onlyStats:false };
+let perms = { viewStats:false, manageQrOrder:false, manageFiles:false, manageRegistry:false, unrestricted:false, onlyTis:false, onlyStats:false, onlySpark:false };
 // Бүтэн админ: нэвтэрсэн бөгөөд «зөвхөн Тогло Инээ Сур» засварлагч биш.
 // «Зөвхөн статистик харна» эрхтэй хүн юу ч засахгүй, зөвхөн Бүртгэл хэсгийн статистикийг харна.
-function fullAdmin(){ return !!session && !perms.onlyTis && !perms.onlyStats; }
+function fullAdmin(){ return !!session && !perms.onlyTis && !perms.onlyStats && !perms.onlySpark; }
 function canSeeRegistry(){ return fullAdmin() || (!!session && perms.onlyStats); }
 // Файлыг засах (нэр солих, солих, устгах) эрхтэй эсэх: бүтэн админ эсвэл «Тогло Инээ Сур» доторх файл.
-function canEditFile(f){ return !!session && !!f && (fullAdmin() || (perms.onlyTis && !!tisChainOf(f.folder_id))); }
-function canMoveFile(f){ return canEditFile(f) && (perms.manageFiles || !!tisChainOf(f.folder_id)); }
+function canEditFile(f){ return !!session && !!f && (fullAdmin() || (perms.onlyTis && !!tisChainOf(f.folder_id)) || (perms.onlySpark && !!sparkChainOf(f.folder_id))); }
+function canMoveFile(f){ return canEditFile(f) && (perms.manageFiles || !!tisChainOf(f.folder_id) || !!sparkChainOf(f.folder_id)); }
 let allPermRows = [];
 let currentPermEmail = null;
 
@@ -223,7 +223,7 @@ let sparkProvisioning = false;
 function isSparkRoute(){ return location.hash === "#spark"; }
 // Зөвхөн «Нийгмийн ухааны МХБ»-ийн багш нар болон бүтэн админ харна.
 const SPARK_GROUP_ID = "6f9e7293-f795-45fd-94b7-63754ec3da9c";
-function canSeeSpark(){ return fullAdmin() || localStorage.getItem("iso184_teacher_group") === SPARK_GROUP_ID; }
+function canSeeSpark(){ return fullAdmin() || (!!session && perms.onlySpark) || localStorage.getItem("iso184_teacher_group") === SPARK_GROUP_ID; }
 function sparkChainOf(id){ const c = breadcrumbChain(id); return c.length && c[0].id === SPARK_ROOT ? c : null; }
 async function ensureSparkRoot(){
   if(!fullAdmin() || sparkProvisioning || !dataLoaded || folderById(SPARK_ROOT)) return;
@@ -435,7 +435,7 @@ function updateAdminUI(){
     btn.textContent = "Админ нэвтрэх";
     gateCode = null;
     checkins = [];
-    perms = { viewStats:false, manageQrOrder:false, manageFiles:false, manageRegistry:false, unrestricted:false, onlyTis:false, onlyStats:false };
+    perms = { viewStats:false, manageQrOrder:false, manageFiles:false, manageRegistry:false, unrestricted:false, onlyTis:false, onlyStats:false, onlySpark:false };
   }
   render();
 }
@@ -445,7 +445,7 @@ async function loadPermissions(){
   const { data, error } = await supabase.from("admin_permissions").select("*").eq("email", session.user.email).maybeSingle();
   if(error){ showToast("Эрх ачаалахад алдаа: " + error.message, true); return; }
   if(!data){
-    perms = { viewStats:true, manageQrOrder:true, manageFiles:true, manageRegistry:true, unrestricted:true, onlyTis:false, onlyStats:false };
+    perms = { viewStats:true, manageQrOrder:true, manageFiles:true, manageRegistry:true, unrestricted:true, onlyTis:false, onlyStats:false, onlySpark:false };
   } else {
     perms = {
       viewStats: !!data.can_view_stats,
@@ -454,16 +454,18 @@ async function loadPermissions(){
       manageRegistry: !!data.can_manage_registry,
       unrestricted: false,
       onlyTis: !!data.only_tis,
-      onlyStats: !data.only_tis && !!data.only_stats,
+      onlyStats: !data.only_tis && !data.only_spark && !!data.only_stats,
+      onlySpark: !data.only_tis && !!data.only_spark,
     };
-    if(perms.onlyTis){ perms.viewStats = perms.manageQrOrder = perms.manageRegistry = false; }
+    if(perms.onlyTis || perms.onlySpark){ perms.viewStats = perms.manageQrOrder = perms.manageRegistry = false; }
     if(perms.onlyStats){ perms.viewStats = true; perms.manageQrOrder = perms.manageFiles = perms.manageRegistry = false; }
   }
   if(perms.unrestricted) loadAllPermRows();
   applyModeUI();
-  document.getElementById("admin-status").textContent = (perms.onlyTis ? "Тогло Инээ Сур засварлагч: " : perms.onlyStats ? "Статистик харагч: " : "Админ: ") + session.user.email;
+  document.getElementById("admin-status").textContent = (perms.onlyTis ? "Тогло Инээ Сур засварлагч: " : perms.onlySpark ? "SPARK засварлагч: " : perms.onlyStats ? "Статистик харагч: " : "Админ: ") + session.user.email;
   // Засварлагч өөр хэсэгт байвал шууд өөрийн хэсэг рүү оруулна.
   if(perms.onlyTis && !isTisRoute() && !tisChainOf(currentFolderId())) location.hash = "#tis";
+  if(perms.onlySpark && !isSparkRoute() && !sparkChainOf(currentFolderId())) location.hash = "#spark";
   render();
 }
 async function adminLogin(){
@@ -515,6 +517,7 @@ function render(){
   if(isSparkRoute()){ location.replace("#f=" + SPARK_ROOT); return; }
   if(!fullAdmin() && !isAttMode() && (isLateRoute() || isMoodRoute())){ location.hash = "#f=root"; return; }
   if(session && perms.onlyTis && isRegistryRoute()){ location.hash = "#tis"; return; }
+  if(session && perms.onlySpark && isRegistryRoute()){ location.hash = "#spark"; return; }
   const lateRoute = isLateRoute();
   const moodRoute = isMoodRoute();
   trackView(qrRoute, calRoute);
@@ -616,7 +619,7 @@ function render(){
 
   const listing = document.getElementById("listing");
   // «Тогло Инээ Сур» засварлагч зөвхөн тэр хэсэг дотор засна.
-  const isAdmin = fullAdmin() || (!!session && perms.onlyTis && !!tisChain);
+  const isAdmin = fullAdmin() || (!!session && perms.onlyTis && !!tisChain) || (!!session && perms.onlySpark && !!sparkChain);
   document.getElementById("admin-actions").hidden = !isAdmin;
 
   if(tisChain && tisChain.length === 1 && !q){ subFolders = []; if(!subFiles.length){ listing.innerHTML = ""; return; } }
@@ -640,7 +643,7 @@ function render(){
       <td></td>
       <td>
         ${isAdmin ? `<div class="row-actions">
-          ${perms.manageFiles ? `<button class="icon-btn" title="Зөөх" data-move-folder="${f.id}">📁</button>` : ``}
+          ${perms.manageFiles || sparkChain ? `<button class="icon-btn" title="Зөөх" data-move-folder="${f.id}">📁</button>` : ``}
           ${f.id.startsWith("tis-") ? "" : `<button class="icon-btn" title="Нэр солих" data-rename-folder="${f.id}">✎</button>
           <button class="icon-btn danger" title="Устгах" data-delete-folder="${f.id}">✕</button>`}
         </div>` : ``}
@@ -660,7 +663,7 @@ function render(){
       <td class="dim mono">${fmtSize(f.size)}</td>
       <td>
         ${isAdmin ? `<div class="row-actions">
-          ${perms.manageFiles || tisChain ? `<button class="icon-btn" title="Зөөх" data-move="${f.id}">📁</button>` : ``}
+          ${perms.manageFiles || tisChain || sparkChain ? `<button class="icon-btn" title="Зөөх" data-move="${f.id}">📁</button>` : ``}
           <button class="icon-btn" title="Нэр солих" data-rename="${f.id}">✎</button>
           <button class="icon-btn danger" title="Устгах" data-delete="${f.id}">✕</button>
         </div>` : ``}
@@ -1992,7 +1995,7 @@ function renderPermList(){
   if(allPermRows.length===0){ el.innerHTML = `<p class="hint">Хязгаарлагдсан админ алга байна.</p>`; return; }
   el.innerHTML = allPermRows.map(r=>`
     <div class="teacher-row">
-      <span class="teacher-name">${escapeHtml(r.email)}${r.only_tis ? ` <span class="hint">· зөвхөн Тогло Инээ Сур</span>` : r.only_stats ? ` <span class="hint">· зөвхөн статистик харна</span>` : ""}</span>
+      <span class="teacher-name">${escapeHtml(r.email)}${r.only_tis ? ` <span class="hint">· зөвхөн Тогло Инээ Сур</span>` : r.only_spark ? ` <span class="hint">· зөвхөн SPARK аргачлал</span>` : r.only_stats ? ` <span class="hint">· зөвхөн статистик харна</span>` : ""}</span>
       <button class="icon-btn" title="Засах" data-perm-edit="${escapeHtml(r.email)}">✎</button>
     </div>`).join("");
   el.querySelectorAll("[data-perm-edit]").forEach(b=>
@@ -2012,6 +2015,7 @@ async function loadPermForEmail(){
   document.getElementById("perm-manage-files").checked = data ? !!data.can_manage_files : false;
   document.getElementById("perm-manage-registry").checked = data ? !!data.can_manage_registry : false;
   document.getElementById("perm-only-tis").checked = data ? !!data.only_tis : false;
+  document.getElementById("perm-only-spark").checked = data ? !!data.only_spark : false;
   document.getElementById("perm-only-stats").checked = data ? !!data.only_stats : false;
   document.getElementById("perm-switches").hidden = false;
 }
@@ -2023,7 +2027,8 @@ async function savePermForEmail(){
     can_manage_files: document.getElementById("perm-manage-files").checked,
     can_manage_registry: document.getElementById("perm-manage-registry").checked,
     only_tis: document.getElementById("perm-only-tis").checked,
-    only_stats: document.getElementById("perm-only-stats").checked && !document.getElementById("perm-only-tis").checked,
+    only_spark: document.getElementById("perm-only-spark").checked && !document.getElementById("perm-only-tis").checked,
+    only_stats: document.getElementById("perm-only-stats").checked && !document.getElementById("perm-only-tis").checked && !document.getElementById("perm-only-spark").checked,
     can_view_stats: document.getElementById("perm-view-stats").checked || document.getElementById("perm-only-stats").checked,
     updated_at: new Date().toISOString(),
   });
@@ -2074,7 +2079,7 @@ async function doUpload(){
     const id = uid();
     const ext = extOf(f.name);
     // «Тогло Инээ Сур»-ын файлууд tis/ хавтаст хадгалагдана (засварлагчийн эрх үүгээр шалгагдана).
-    const path = `${tisChainOf(folderId) ? "tis/" : ""}${id}.${ext || "bin"}`;
+    const path = `${tisChainOf(folderId) ? "tis/" : sparkChainOf(folderId) ? "spark/" : ""}${id}.${ext || "bin"}`;
     const mime = f.type || mimeFor(ext);
     const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, f, { contentType: mime, upsert: false });
     if(upErr){
@@ -2136,7 +2141,7 @@ async function replaceFile(id, nf){
   if(!f || !nf) return;
   if(!confirm(`"${f.name}" файлыг "${nf.name}" файлаар солих уу? Хуучин файл устна.`)) return;
   const ext = extOf(nf.name);
-  const path = `${tisChainOf(f.folder_id) ? "tis/" : ""}${uid()}.${ext || "bin"}`;
+  const path = `${tisChainOf(f.folder_id) ? "tis/" : sparkChainOf(f.folder_id) ? "spark/" : ""}${uid()}.${ext || "bin"}`;
   const mime = nf.type || mimeFor(ext);
   showToast("Солиж байна…");
   const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, nf, { contentType: mime, upsert: false });
