@@ -215,6 +215,22 @@ function renderTisBar(chain){
   bar.querySelectorAll("[data-tis-delete]").forEach(b=>b.addEventListener("click", (e)=>{ e.preventDefault(); e.stopPropagation(); deleteFolder(b.dataset.tisDelete); }));
 }
 
+/* ---------------- SPARK аргачлал ----------------
+   «spark-root» (parent_id = null тул Нүүрэнд харагдахгүй) дотор админ дурын фолдер
+   үүсгэж, нэр сольж, устгаж, файл оруулна. Багш нар зөвхөн нээж үзнэ. */
+const SPARK_ROOT = "spark-root";
+let sparkProvisioning = false;
+function isSparkRoute(){ return location.hash === "#spark"; }
+function sparkChainOf(id){ const c = breadcrumbChain(id); return c.length && c[0].id === SPARK_ROOT ? c : null; }
+async function ensureSparkRoot(){
+  if(!fullAdmin() || sparkProvisioning || !dataLoaded || folderById(SPARK_ROOT)) return;
+  sparkProvisioning = true;
+  const { error } = await supabase.from("folders").insert({ id: SPARK_ROOT, name: "SPARK аргачлал", parent_id: null, position: 0 });
+  sparkProvisioning = false;
+  if(error){ showToast("«SPARK аргачлал» фолдер үүсгэхэд алдаа: " + error.message, true); return; }
+  await loadData();
+}
+
 /* ---------------- boot ---------------- */
 async function boot(){
   const { data: { session: s } } = await supabase.auth.getSession();
@@ -491,6 +507,7 @@ function render(){
   const registryRoute = isRegistryRoute();
   if(isAttMode() && !isLateRoute() && !isMoodRoute()){ location.hash = "#late"; return; }
   if(isTisRoute()){ location.replace("#f=" + TIS_ROOT); return; }
+  if(isSparkRoute()){ location.replace("#f=" + SPARK_ROOT); return; }
   if(!fullAdmin() && !isAttMode() && (isLateRoute() || isMoodRoute())){ location.hash = "#f=root"; return; }
   if(session && perms.onlyTis && isRegistryRoute()){ location.hash = "#tis"; return; }
   const lateRoute = isLateRoute();
@@ -560,11 +577,21 @@ function render(){
     if(fullAdmin()) ensureTisFolders();
     return;
   }
+  if(folderId === SPARK_ROOT && !folderById(SPARK_ROOT)){
+    document.querySelectorAll(".side-link").forEach(a=>a.classList.toggle("active", a.dataset.nav==="spark"));
+    document.getElementById("crumbs").innerHTML = "<span>SPARK аргачлал</span>";
+    document.getElementById("admin-actions").hidden = true;
+    renderTisBar(null);
+    document.getElementById("listing").innerHTML = `<div class="empty"><div>${fullAdmin() ? "Фолдерыг бэлдэж байна…" : "Одоогоор файл оруулаагүй байна."}</div></div>`;
+    if(fullAdmin()) ensureSparkRoot();
+    return;
+  }
   const folder = folderById(folderId) || folderById("root");
   if(!folder) return;
 
   const tisChain = tisChainOf(folder.id);
-  document.querySelectorAll(".side-link").forEach(a=>a.classList.toggle("active", a.dataset.nav===(tisChain ? "tis" : folder.id)));
+  const sparkChain = sparkChainOf(folder.id);
+  document.querySelectorAll(".side-link").forEach(a=>a.classList.toggle("active", a.dataset.nav===(tisChain ? "tis" : sparkChain ? "spark" : folder.id)));
   renderTisBar(tisChain);
 
   const chain = breadcrumbChain(folder.id);
@@ -728,7 +755,10 @@ function openMoveModal(type, id){
   const currentParent = type === "folder" ? item.parent_id : item.folder_id;
   // «Тогло Инээ Сур» доторх зүйлийг зөвхөн тэр хэсгийн анги/фолдер руу зөөнө.
   const inTis = !!tisChainOf(type === "folder" ? id : item.folder_id);
-  const options = folderOptionList(type === "folder" ? id : null, inTis ? TIS_ROOT : "root");
+  const inSpark = !inTis && !!sparkChainOf(type === "folder" ? id : item.folder_id);
+  const options = folderOptionList(type === "folder" ? id : null, inTis ? TIS_ROOT : inSpark ? SPARK_ROOT : "root");
+  // SPARK доторх зүйлийг хамгийн дээд түвшин рүү нь буцааж зөөж болно.
+  if(inSpark) options.unshift({ id: SPARK_ROOT, label: "📘 SPARK аргачлал" });
   document.getElementById("move-folder-select").innerHTML = options.map(o=>
     `<option value="${o.id}"${o.id===currentParent ? " selected" : ""}>${escapeHtml(o.label)}</option>`
   ).join("");

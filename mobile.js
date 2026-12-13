@@ -6,6 +6,7 @@
     ["qr", "#qr", "🔳", "Журам"],
     ["calendar", "#calendar", "📅", "Хуанли"],
     ["tis", "#tis", "🎲", "ТИС"],
+    ["spark", "#spark", "📘", "SPARK"],
     ["late", "#late", "⏰", "Хоцролт"],
     ["mood", "#mood", "💬", "Check-in"],
     ["registry", "#registry", "📋", "Бүртгэл"],
